@@ -32,6 +32,9 @@ export default class SensorEventStat {
     public pressureAvg!: number | null;
     public pressureMin!: number | null;
     public pressureMax!: number | null;
+    public gasAvg!: number | null;
+    public gasMin!: number | null;
+    public gasMax!: number | null;
     public dcPowerAvg!: number | null;
     public dcPowerMin!: number | null;
     public dcPowerMax!: number | null;

@@ -12,6 +12,7 @@ export const METRIC_UNITS: Record<string, string> = {
     temperature: "°C",
     humidity: "%",
     pressure: "hPa",
+    gas: "ppm",
     dc_voltage: "V",
     dc_current: "A",
     dc_power: "W",

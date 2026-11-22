@@ -35,6 +35,7 @@
     "chart_co2": "CO₂",
     "chart_th": "Т і В",
     "chart_pressure": "Тиск",
+    "chart_gas": "Газ (MQ)",
     "chart_dcPower": "Потужність DC",
     "chart_dcVI": "DC В/А",
     "noData": "Немає даних за цей період"
@@ -313,6 +314,7 @@
     "metric_temperature": "Температура",
     "metric_humidity": "Вологість",
     "metric_pressure": "Тиск",
+    "metric_gas": "Газ (MQ)",
     "metric_dc_voltage": "Напруга DC",
     "metric_dc_current": "Струм DC",
     "metric_dc_power": "Потужність DC",

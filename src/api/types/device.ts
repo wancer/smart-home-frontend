@@ -13,6 +13,7 @@ class DeviceState implements MetricValues {
     public humidity!: number | null;
     public co2!: number | null;
     public pressure!: number | null;
+    public gas!: number | null;
     public dcPower!: number | null;
     public dcCurrent!: number | null;
     public dcVoltage!: number | null;

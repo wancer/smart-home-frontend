@@ -35,6 +35,7 @@
     "chart_co2": "CO₂",
     "chart_th": "T&H",
     "chart_pressure": "Pressure",
+    "chart_gas": "Gas (MQ)",
     "chart_dcPower": "DC power",
     "chart_dcVI": "DC V/A",
     "noData": "No data for this period"
@@ -313,6 +314,7 @@
     "metric_temperature": "Temperature",
     "metric_humidity": "Humidity",
     "metric_pressure": "Pressure",
+    "metric_gas": "Gas (MQ)",
     "metric_dc_voltage": "DC voltage",
     "metric_dc_current": "DC current",
     "metric_dc_power": "DC power",

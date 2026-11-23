@@ -1,24 +1,10 @@
+import { Series, parseSeries } from "./series";
+
 export type NotificationKind = "offline" | "online" | "above" | "below";
 
 export const NOTIFICATION_KINDS: NotificationKind[] = ["offline", "online", "above", "below"];
 
 export const THRESHOLD_KINDS: NotificationKind[] = ["above", "below"];
-
-export const METRIC_UNITS: Record<string, string> = {
-    power: "W",
-    current: "A",
-    voltage: "V",
-    co2: "ppm",
-    temperature: "°C",
-    humidity: "%",
-    pressure: "hPa",
-    gas_ratio: "",
-    illuminance: "lx",
-    color_temp: "K",
-    dc_voltage: "V",
-    dc_current: "A",
-    dc_power: "W",
-};
 
 /** Upper bounds enforced by the backend. */
 export const MAX_DURATION_SEC = 604800;
@@ -26,7 +12,8 @@ export const MAX_MESSAGE_LENGTH = 255;
 
 export interface NotificationRuleInput {
     kind: NotificationKind;
-    metric: string;
+    /** above/below: the watched series. */
+    seriesId: number | null;
     threshold: number;
     /** Seconds. */
     duration: number;
@@ -38,11 +25,14 @@ export interface NotificationRuleInput {
 export interface NotificationRule extends NotificationRuleInput {
     id: number;
     active: boolean;
+    /** Legacy metric (a kind) of a rule made before series whose series wasn't found (rule disabled); "" otherwise. */
+    metric: string;
 }
 
 export interface DeviceNotifications {
     telegramConfigured: boolean;
-    metrics: string[];
+    /** The device's series; threshold rules pick one. */
+    series: Series[];
     rules: NotificationRule[];
 }
 
@@ -53,6 +43,7 @@ export function parseNotificationRule(raw: RawRule): NotificationRule {
     return {
         id: raw.id,
         kind: raw.kind,
+        seriesId: raw.seriesId ?? null,
         metric: raw.metric ?? "",
         threshold: raw.threshold ?? 0,
         duration: raw.duration ?? 0,
@@ -63,10 +54,10 @@ export function parseNotificationRule(raw: RawRule): NotificationRule {
     };
 }
 
-export function parseDeviceNotifications(raw: { telegramConfigured?: boolean; metrics?: string[]; rules?: RawRule[] }): DeviceNotifications {
+export function parseDeviceNotifications(raw: { telegramConfigured?: boolean; series?: unknown; rules?: RawRule[] }): DeviceNotifications {
     return {
         telegramConfigured: raw.telegramConfigured ?? false,
-        metrics: raw.metrics ?? [],
+        series: parseSeries(raw.series),
         rules: (raw.rules ?? []).map(parseNotificationRule),
     };
 }

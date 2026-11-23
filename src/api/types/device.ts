@@ -1,39 +1,18 @@
-import { MetricKey, MetricValues, readMetrics } from "../../metrics";
+import { Series, SeriesValues, parseSeries } from "./series";
+import { isMainKind, sortSeries } from "../../kinds";
 
-/** Every numeric sensor field as reported: sensor (BH1750, TCS34725, ...) -> field -> value. */
-export type RawValues = Record<string, Record<string, number>>;
-
-class DeviceState implements MetricValues {
+class DeviceState {
     public on: boolean|null;
     public last: number;
     public deviceTime: string;
-
-    // null = the device doesn't report it
-    public power!: number | null;
-    public current!: number | null;
-    public voltage!: number | null;
-    public temperature!: number | null;
-    public humidity!: number | null;
-    public co2!: number | null;
-    public pressure!: number | null;
-    public gasRatio!: number | null;
-    public illuminance!: number | null;
-    public colorTemp!: number | null;
-    public dcPower!: number | null;
-    public dcCurrent!: number | null;
-    public dcVoltage!: number | null;
-
-    public chipTemperature: number | null;
-    /** Live only; null while offline. */
-    public raw: RawValues | null;
+    /** Live series values (series id -> value) of the last telemetry; empty while offline. */
+    public values: SeriesValues;
 
     constructor(decoded: any) {
         this.on = decoded.on;
         this.last = decoded.last;
         this.deviceTime = "";
-        Object.assign(this, readMetrics(decoded));
-        this.chipTemperature = decoded.chipTemperature ?? null;
-        this.raw = decoded.raw ?? null;
+        this.values = decoded.values ?? {};
     }
 }
 
@@ -49,12 +28,13 @@ export type StorageTier = {
     keep: number;
 };
 
-/** What the dashboard shows for a device. */
+/** What the dashboard shows for a device, by series. */
 export type DashboardView = {
-    /** Sparkline metric; "" = auto (the first one reported), "none" = no chart. */
-    chart: MetricKey | "" | "none";
-    /** Values shown as numbers, in display order; null = every reported one. */
-    values: MetricKey[] | null;
+    /** Sparkline series; null = auto (the first one reported) unless noChart. */
+    chart: number | null;
+    noChart: boolean;
+    /** Series shown as numbers, in display order; null = every visible reported one. */
+    values: number[] | null;
 };
 
 /** Tasmota GPIO template, as read from the device. */
@@ -123,6 +103,8 @@ export default class DeviceEvent {
     public sensorHistory?: SensorHistory;
     public storageTiers: StorageTier[];
     public dashboard: DashboardView;
+    /** Every sensor series of the device (also hidden ones), in display order. */
+    public series: Series[];
 
     constructor(decoded: any) {
         this.id = decoded.id;
@@ -136,7 +118,34 @@ export default class DeviceEvent {
         this.offlineTimeout = decoded.offlineTimeout ?? 0;
         this.sensorHistory = decoded.sensorHistory ?? undefined;
         this.storageTiers = decoded.storageTiers ?? [{ step: 300, keep: 0 }];
-        this.dashboard = { chart: decoded.dashboard?.chart ?? "", values: decoded.dashboard?.values ?? null };
+        const view = decoded.dashboardSeries;
+        this.dashboard = { chart: view?.chart ?? null, noChart: view?.noChart ?? false, values: view?.values ?? null };
+        this.series = sortSeries(parseSeries(decoded.series));
+    }
+
+    /** A copy (for React state updates). */
+    public clone(): DeviceEvent {
+        return Object.assign(Object.create(Object.getPrototypeOf(this)), this) as DeviceEvent;
+    }
+
+    public seriesById(id: number): Series | undefined {
+        return this.series.find(s => s.id === id);
+    }
+
+    public visibleSeries(): Series[] {
+        return this.series.filter(s => !s.hidden);
+    }
+
+    /** The live value of the first (preferred) series of the kind that has one; null if none. */
+    public kindValue(kind: string): number | null {
+        for (const s of this.series) {
+            if (s.kind === kind && this.state.values[s.id] != null) return this.state.values[s.id];
+        }
+        return null;
+    }
+
+    public hasKind(kind: string): boolean {
+        return this.series.some(s => s.kind === kind);
     }
 
     public isEnergySensor(): boolean {
@@ -162,5 +171,15 @@ export default class DeviceEvent {
     /** Energy, CO₂, T-H or multi: has stored sensor data (not IR remotes or unrecognised devices). */
     public hasSensorData(): boolean {
         return this.isEnergySensor() || this.isCo2Sensor() || this.isThSensor() || this.isMultiSensor();
+    }
+
+    /** Has sensor data to show: a sensor type, or (any device but an IR remote) a series besides the chip temperature. */
+    public hasSeriesData(): boolean {
+        return this.hasSensorData() || (!this.isIrRemote() && this.series.some(s => s.kind !== "chip_temperature"));
+    }
+
+    /** Main series (not raw / chip temperature) that are visible. */
+    public mainSeries(): Series[] {
+        return this.series.filter(s => !s.hidden && isMainKind(s.kind));
     }
 }

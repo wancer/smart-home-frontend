@@ -24,7 +24,7 @@
     "cancel": "Скасувати"
   },
   "devicePage": {
-    "rawValues": "Сирі значення сенсорів",
+    "rawValues": "Інші значення сенсорів",
     "sensor": "Сенсор",
     "online": "Онлайн",
     "latest": "Останні",
@@ -40,7 +40,16 @@
     "chart_light": "Освітлення",
     "chart_dcPower": "Потужність DC",
     "chart_dcVI": "DC В/А",
-    "noData": "Немає даних за цей період"
+    "noData": "Немає даних за цей період",
+    "chart_acVI": "AC В/А",
+    "chart_acExtra": "ВА/вар",
+    "chart_pf": "Коеф. потужності",
+    "seriesSettings": "Значення сенсорів",
+    "seriesSettingsHint": "Перейменуйте значення або сховайте їх з плиток, графіків і дашборду. Сховані значення все одно зберігаються.",
+    "seriesSensor": "Значення сенсора",
+    "seriesLabel": "Назва",
+    "seriesHidden": "Сховано",
+    "chartThis": "Графік"
   },
   "devicesAdmin": {
     "title": "Пристрої",
@@ -348,19 +357,6 @@
     "save": "Зберегти",
     "saving": "Збереження…",
     "cancel": "Скасувати",
-    "metric_power": "Потужність",
-    "metric_current": "Струм",
-    "metric_voltage": "Напруга",
-    "metric_co2": "CO₂",
-    "metric_temperature": "Температура",
-    "metric_humidity": "Вологість",
-    "metric_pressure": "Тиск",
-    "metric_gas_ratio": "Якість повітря (MQ)",
-    "metric_illuminance": "Освітленість",
-    "metric_color_temp": "Колірна температура",
-    "metric_dc_voltage": "Напруга DC",
-    "metric_dc_current": "Струм DC",
-    "metric_dc_power": "Потужність DC",
     "sumOffline": "Офлайн",
     "sumOfflineFor": "Офлайн протягом {{d}}",
     "sumOnline": "Знову онлайн",
@@ -368,7 +364,8 @@
     "sumAbove": "{{metric}} вище {{value}}",
     "sumAboveFor": "{{metric}} вище {{value}} протягом {{d}}",
     "sumBelow": "{{metric}} нижче {{value}}",
-    "sumBelowFor": "{{metric}} нижче {{value}} протягом {{d}}"
+    "sumBelowFor": "{{metric}} нижче {{value}} протягом {{d}}",
+    "noSeries": "немає джерела даних"
   },
   "app": {
     "loading": "Завантаження...",
@@ -410,5 +407,26 @@
     "minutes": "{{count}} хв",
     "hours": "{{count}} год",
     "days": "{{count}} дн"
+  },
+  "kinds": {
+    "power": "Потужність",
+    "apparent_power": "Повна потужність",
+    "reactive_power": "Реактивна потужність",
+    "power_factor": "Коефіцієнт потужності",
+    "current": "Струм",
+    "voltage": "Напруга",
+    "temperature": "Температура",
+    "humidity": "Вологість",
+    "dew_point": "Точка роси",
+    "co2": "CO₂",
+    "pressure": "Тиск",
+    "gas_ratio": "Якість повітря (MQ)",
+    "illuminance": "Освітленість",
+    "color_temp": "Колірна температура",
+    "dc_power": "Потужність DC",
+    "dc_current": "Струм DC",
+    "dc_voltage": "Напруга DC",
+    "chip_temperature": "Температура чипа",
+    "raw": "Сире значення"
   }
 }

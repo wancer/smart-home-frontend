@@ -1,36 +1,28 @@
-import { MetricValues, readMetrics } from "../../metrics";
-import type { RawValues } from "./device";
+import { Series, SeriesValues, parseSeries } from "./series";
 
-export class SensorEvent implements MetricValues {
+/** WS `sensor`: the device's live series values of one telemetry message. */
+export class SensorEvent {
     public deviceId: number;
     public time: number;
     public deviceTime: string;
-
-    // null = the device doesn't report it
-    public power!: number | null;
-    public current!: number | null;
-    public voltage!: number | null;
-    public temperature!: number | null;
-    public humidity!: number | null;
-    public co2!: number | null;
-    public pressure!: number | null;
-    public gasRatio!: number | null;
-    public illuminance!: number | null;
-    public colorTemp!: number | null;
-    public dcPower!: number | null;
-    public dcCurrent!: number | null;
-    public dcVoltage!: number | null;
-
-    public chipTemperature: number | null;
-    public raw: RawValues | null;
+    public values: SeriesValues;
 
     constructor(decoded: any) {
         this.deviceId = decoded.deviceId;
         this.time = decoded.time;
         this.deviceTime = decoded.deviceTime;
-        Object.assign(this, readMetrics(decoded));
-        this.chipTemperature = decoded.chipTemperature ?? null;
-        this.raw = decoded.raw ?? null;
+        this.values = decoded.values ?? {};
+    }
+}
+
+/** WS `series`: every series of a device, sent when one is created or its label/hidden flag changes. */
+export class SeriesEvent {
+    public deviceId: number;
+    public series: Series[];
+
+    constructor(decoded: any) {
+        this.deviceId = decoded.deviceId;
+        this.series = parseSeries(decoded.series);
     }
 }
 

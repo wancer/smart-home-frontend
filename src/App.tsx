@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SensorEvent, StateEvent } from "./api/types/ws-event.ts";
+import { SensorEvent, SeriesEvent, StateEvent } from "./api/types/ws-event.ts";
 import DeviceEvent from "./api/types/device.ts";
 import HttpApi, { HttpError } from "./api/http.ts";
 import {DevicePage} from "./page/device-page.tsx"
@@ -8,18 +8,32 @@ import { useWebSocket } from "react-use-websocket/dist/lib/use-websocket"
 import {BrowserRouter, Routes, Route, } from "react-router-dom";
 import { Alert, Button, Container, Row, Spinner } from 'react-bootstrap';
 import { useToasts } from "./element/use-toasts.tsx";
-import { METRICS, MetricValues, readMetrics } from "./metrics.ts";
+import { sortSeries } from "./kinds.ts";
+import { SeriesChart, SeriesValues } from "./api/types/series.ts";
 
 import Menu from "./page/menu.tsx";
 import { DashboardPage } from "./page/dashboard.tsx";
 import DevicesAdminPage from "./page/devices-admin-page.tsx";
 import ReportPage from "./page/report-page.tsx";
 
-/** Recent readings for the dashboard sparklines; all metrics, so the chart metric can change. */
-export type HistoryPoint = MetricValues & { time: number };
+/** Recent readings for the dashboard sparklines; all series, so the chart series can change. */
+export type HistoryPoint = { time: number; values: SeriesValues };
 export type HistoryMap = Record<number, HistoryPoint[] | undefined>;
 
 const FIVE_MIN_S = 300;
+
+/** A chart's points regrouped by time: one history point per time with every series' average. */
+function historyPoints(chart: SeriesChart | undefined): HistoryPoint[] {
+  const byTime = new Map<number, SeriesValues>();
+  for (const [id, points] of Object.entries(chart?.series ?? {})) {
+    for (const p of points) {
+      const values = byTime.get(p.time) ?? {};
+      values[Number(id)] = p.avg;
+      byTime.set(p.time, values);
+    }
+  }
+  return [...byTime.entries()].map(([time, values]) => ({ time, values })).sort((a, b) => a.time - b.time);
+}
 
 type AuthorizedUserAppProperties = {
   api: HttpApi;
@@ -49,18 +63,16 @@ export function AuthorizedUserApp({api}: AuthorizedUserAppProperties ) {
         // Events can arrive before the device list has loaded, or for a device we don't know about.
         if (!device) return;
 
-        for (const m of METRICS) device.state[m.key] = exact[m.key];
+        device.state.values = exact.values;
         device.state.last = exact.time;
         device.state.deviceTime = exact.deviceTime;
-        device.state.chipTemperature = exact.chipTemperature;
-        device.state.raw = exact.raw;
 
         setLatestSensorEvent(exact);
 
-        if (!device.hasSensorData()) return;
+        if (!device.hasSeriesData()) return;
 
         const now = exact.time;
-        const point: HistoryPoint = { ...readMetrics(exact as unknown as Record<string, unknown>), time: now };
+        const point: HistoryPoint = { time: now, values: exact.values };
         setHistoryMap(prev => {
           const cutoff = now - FIVE_MIN_S;
           const existing = (prev[exact.deviceId] ?? []).filter(p => p.time >= cutoff);
@@ -69,7 +81,17 @@ export function AuthorizedUserApp({api}: AuthorizedUserAppProperties ) {
 
         return;
       }
-      
+
+      if (parsed.channel === 'series') {
+        const exact = new SeriesEvent(parsed.body);
+        const device = devices[exact.deviceId];
+        if (!device) return;
+        const copy = device.clone();
+        copy.series = sortSeries(exact.series);
+        setDevices(prev => ({ ...prev, [copy.id]: copy }) as unknown as DeviceEvent[]);
+        return;
+      }
+
       if (parsed.channel === 'state') {
         const exact = new StateEvent(parsed.body);
         const device = devices[exact.deviceId];
@@ -99,13 +121,11 @@ export function AuthorizedUserApp({api}: AuthorizedUserAppProperties ) {
       setDevices(devices);
       setLoading(false);
 
-      const enabledDevices = Object.values(devices).filter(d => d.enabled && d.hasSensorData());
+      const enabledDevices = Object.values(devices).filter(d => d.enabled && d.hasSeriesData());
       const allRecords = await api.sensorsMulti(enabledDevices.map(d => d.id));
       const newHistoryMap: HistoryMap = {};
       for (const device of enabledDevices) {
-        newHistoryMap[device.id] = (allRecords[device.id] ?? [])
-          .map(r => ({ ...readMetrics(r as unknown as Record<string, unknown>), time: r.time }))
-          .sort((a, b) => a.time - b.time);
+        newHistoryMap[device.id] = historyPoints(allRecords[device.id]);
       }
       setHistoryMap(prev => ({ ...prev, ...newHistoryMap }));
     }).catch((e) => {
@@ -139,7 +159,7 @@ export function AuthorizedUserApp({api}: AuthorizedUserAppProperties ) {
                   <div className="justify-content-between align-items-center border-bottom" style={{paddingBottom: 20}}>
                     <Routes>
                       <Route index path="/" element={<DashboardPage devices={devices} historyMap={historyMap} api={api} onDeviceChange={d => setDevices(prev => ({ ...prev, [d.id]: d }) as unknown as DeviceEvent[])}/>} />
-                      <Route path="/device/:idStr" element={<DevicePage api={api} devices={devices} latestSensorEvent={latestSensorEvent} />}/>
+                      <Route path="/device/:idStr" element={<DevicePage api={api} devices={devices} latestSensorEvent={latestSensorEvent} onDeviceChange={d => setDevices(prev => ({ ...prev, [d.id]: d }) as unknown as DeviceEvent[])} />}/>
                       <Route path="/devices" element={<DevicesAdminPage api={api} devices={devices} onDevicesChange={setDevices} />}/>
                       <Route path="/report" element={<ReportPage api={api} devices={devices} />}/>
                     </Routes>

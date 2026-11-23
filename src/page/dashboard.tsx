@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { Modal, Row, Col, Button, Form, Alert } from "react-bootstrap";
 import { Line } from "react-chartjs-2";
 import DeviceEvent, { DashboardView } from "../api/types/device";
+import { Series } from "../api/types/series";
 import { CHART_COLORS } from "../chart-setup";
-import { dashboardChartMetric, dashboardMetrics, formatMetric, Metric, MetricKey, METRICS } from "../metrics";
+import { autoSparklineSeries, formatValue, isMainKind, kindInfo, seriesLabel, unitLabel } from "../kinds";
 import PowerIcon from "../element/power-icon";
 import HttpApi from "../api/http";
 import { HistoryMap, HistoryPoint } from "../App";
@@ -20,9 +20,23 @@ type DashboardProperties = {
   onDeviceChange: (device: DeviceEvent) => void;
 };
 
-/** "Power", "DC power", … (the notification rule labels). */
-function metricLabel(t: TFunction, m: Metric): string {
-  return t("notifications.metric_" + m.key.replace(/[A-Z]/g, c => "_" + c.toLowerCase()));
+/** The dashboard chart series: the chosen one, or the auto one (also from recent history); null = no chart. */
+function dashboardChartSeries(device: DeviceEvent, history: HistoryPoint[] | undefined): Series | null {
+  const view = device.dashboard;
+  if (view.noChart) return null;
+  if (view.chart !== null) return device.seriesById(view.chart) ?? null;
+  const values = device.state.values;
+  return autoSparklineSeries(device.series, id => values[id] != null)
+    ?? autoSparklineSeries(device.series, id => history?.some(p => p.values[id] != null) ?? false);
+}
+
+/** The series shown as values: the chosen ones (in the chosen order), or every visible main one; only those with a value. */
+function dashboardValueSeries(device: DeviceEvent): Series[] {
+  const values = device.state.values;
+  const chosen = device.dashboard.values === null
+    ? device.mainSeries()
+    : device.dashboard.values.map(id => device.seriesById(id)).filter((s): s is Series => s !== undefined);
+  return chosen.filter(s => values[s.id] != null);
 }
 
 type ViewSettingsProps = {
@@ -33,34 +47,41 @@ type ViewSettingsProps = {
   onSaved: (device: DeviceEvent) => void;
 };
 
-/** Picks the sparkline metric and the values shown on the dashboard block. */
+/** Picks the sparkline series and the values shown on the dashboard block. */
 function ViewSettingsModal({ device, history, api, onClose, onSaved }: ViewSettingsProps) {
   const { t } = useTranslation();
-  const [chart, setChart] = useState<DashboardView["chart"]>(device.dashboard.chart);
-  const [values, setValues] = useState<MetricKey[] | null>(device.dashboard.values);
+  // "" = auto, "none" = no chart, else a series id
+  const [chart, setChart] = useState<string>(device.dashboard.noChart ? "none" : device.dashboard.chart === null ? "" : String(device.dashboard.chart));
+  const [values, setValues] = useState<number[] | null>(device.dashboard.values);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // what the device reports now or recently, plus anything already picked
-  const offered = METRICS.filter(m =>
-    device.state[m.key] != null
-    || history?.some(p => p[m.key] != null)
-    || device.dashboard.chart === m.key
-    || device.dashboard.values?.includes(m.key));
+  const live = device.state.values;
+  // visible series the device reports now or recently, plus anything already picked
+  const offered = device.series.filter(s =>
+    (!s.hidden && (live[s.id] != null || history?.some(p => p.values[s.id] != null)))
+    || device.dashboard.chart === s.id
+    || device.dashboard.values?.includes(s.id));
+  const autoValues = () => offered.filter(s => isMainKind(s.kind) && !s.hidden && live[s.id] != null).map(s => s.id);
 
-  const toggleValue = (key: MetricKey) => {
-    const current = values ?? offered.filter(m => device.state[m.key] != null).map(m => m.key);
-    const next = current.includes(key) ? current.filter(k => k !== key) : [...current, key];
+  const toggleValue = (id: number) => {
+    const current = values ?? autoValues();
+    const next = current.includes(id) ? current.filter(k => k !== id) : [...current, id];
     // keep display order
-    setValues(METRICS.map(m => m.key).filter(k => next.includes(k)));
+    setValues(device.series.map(s => s.id).filter(k => next.includes(k)));
   };
 
   const save = async () => {
     setSaving(true);
     setError(null);
+    const view: DashboardView = {
+      chart: chart === "" || chart === "none" ? null : Number(chart),
+      noChart: chart === "none",
+      values,
+    };
     try {
-      const updated = await api.updateDashboard(device.id, { chart, values });
-      const copy = Object.assign(Object.create(Object.getPrototypeOf(device)), device) as DeviceEvent;
+      const updated = await api.updateDashboard(device.id, view);
+      const copy = device.clone();
       copy.dashboard = updated.dashboard;
       onSaved(copy);
       onClose();
@@ -69,6 +90,11 @@ function ViewSettingsModal({ device, history, api, onClose, onSaved }: ViewSetti
     } finally {
       setSaving(false);
     }
+  };
+
+  const name = (s: Series) => {
+    const unit = unitLabel(s);
+    return unit ? `${seriesLabel(t, s, device.series)} (${unit})` : seriesLabel(t, s, device.series);
   };
 
   return (
@@ -80,22 +106,22 @@ function ViewSettingsModal({ device, history, api, onClose, onSaved }: ViewSetti
         {offered.length === 0 && <Alert variant="secondary">{t('dashboard.noMetrics')}</Alert>}
         <Form.Group className="mb-3">
           <Form.Label><strong>{t('dashboard.chart')}</strong></Form.Label>
-          <Form.Select value={chart} onChange={e => setChart(e.target.value as DashboardView["chart"])}>
+          <Form.Select value={chart} onChange={e => setChart(e.target.value)}>
             <option value="">{t('dashboard.auto')}</option>
             <option value="none">{t('dashboard.noChart')}</option>
-            {offered.map(m => <option key={m.key} value={m.key}>{metricLabel(t, m)}</option>)}
+            {offered.map(s => <option key={s.id} value={String(s.id)}>{name(s)}</option>)}
           </Form.Select>
         </Form.Group>
         <Form.Group>
           <Form.Label><strong>{t('dashboard.values')}</strong></Form.Label>
           <Form.Check type="switch" id={`dash-auto-${device.id}`} label={t('dashboard.allValues')}
-            checked={values === null} onChange={() => setValues(values === null ? offered.filter(m => device.state[m.key] != null).map(m => m.key) : null)} />
-          {offered.map(m => (
-            <Form.Check key={m.key} id={`dash-${device.id}-${m.key}`} className="ms-3"
-              label={m.unit ? `${metricLabel(t, m)} (${m.unit})` : metricLabel(t, m)}
+            checked={values === null} onChange={() => setValues(values === null ? autoValues() : null)} />
+          {offered.map(s => (
+            <Form.Check key={s.id} id={`dash-${device.id}-${s.id}`} className="ms-3"
+              label={name(s)}
               disabled={values === null}
-              checked={values === null ? device.state[m.key] != null : values.includes(m.key)}
-              onChange={() => toggleValue(m.key)} />
+              checked={values === null ? isMainKind(s.kind) && !s.hidden && live[s.id] != null : values.includes(s.id)}
+              onChange={() => toggleValue(s.id)} />
           ))}
         </Form.Group>
         {error && <Alert variant="danger" className="mt-3 mb-0">{error}</Alert>}
@@ -205,19 +231,19 @@ function DeviceBlock({ device, history, api, onDeviceChange }: DeviceBlockProps)
     }
   };
 
-  const values = dashboardMetrics(device.dashboard, device.state);
-  // with an auto chart, follow the newest record's metric when the state has none
-  const newest = history && history.length > 0 ? history[history.length - 1] : undefined;
-  const sparkMetric = dashboardChartMetric(device.dashboard, device.state, newest);
-  const sparkColor = sparkMetric?.color ?? CHART_COLORS.online;
-  const points: DataPoint[] = sparkMetric && history
-    ? history.flatMap(p => { const v = p[sparkMetric.key]; return v != null ? [{ time: p.time, value: v }] : []; })
+  const values = dashboardValueSeries(device);
+  const sparkSeries = dashboardChartSeries(device, history);
+  const sparkColor = sparkSeries ? kindInfo(sparkSeries.kind).color : CHART_COLORS.online;
+  const points: DataPoint[] = sparkSeries && history
+    ? history.flatMap(p => { const v = p.values[sparkSeries.id]; return v != null ? [{ time: p.time, value: v }] : []; })
     : [];
-  const sparkline = !device.hasSensorData() || (device.dashboard.chart === "none")
+  const sparkline = !device.hasSeriesData() || device.dashboard.noChart
     ? null
     : history === undefined
       ? <SparklineSpinner />
       : <MiniSparkline points={points} borderColor={sparkColor.border} backgroundColor={sparkColor.background} />;
+  // a value needs its name when the kind alone doesn't tell it (two of a kind, a label, a raw field)
+  const named = (s: Series) => s.label !== null || s.kind === "raw" || seriesLabel(t, s, device.series) !== t("kinds." + s.kind);
   // multi-sensors can report many values; keep the block from growing too tall
   const ValueTag = values.length > 3 ? "h3" : "h1";
 
@@ -272,10 +298,11 @@ function DeviceBlock({ device, history, api, onDeviceChange }: DeviceBlockProps)
         <div className={(sparkline ? "col-7" : "col-12") + " font-monospace"} style={{ textAlign: "right" }}>
           {values.length > 0 && (
             <ValueTag>
-              {values.map(m => (
-                <div key={m.key}>
-                  <strong> {formatMetric(m, device.state[m.key] as number)} {m.key === "temperature" ? "°" : m.unit} </strong>
-                  {m.tag && <small className="text-muted fs-6">{m.tag}</small>}
+              {values.map(s => (
+                <div key={s.id}>
+                  {named(s) && <small className="text-muted fs-6 fw-normal me-2">{seriesLabel(t, s, device.series)}</small>}
+                  <strong> {formatValue(s, device.state.values[s.id])} {s.kind === "temperature" ? "°" : s.unit} </strong>
+                  {kindInfo(s.kind).tag && <small className="text-muted fs-6">{kindInfo(s.kind).tag}</small>}
                 </div>
               ))}
             </ValueTag>

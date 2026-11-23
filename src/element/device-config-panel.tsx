@@ -121,8 +121,8 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
   };
 
   useEffect(() => {
-    setVoltageState(device.state.voltage ?? 0);
-    setPowerState(device.state.power ?? 0);
+    setVoltageState(device.kindValue("voltage") ?? 0);
+    setPowerState(device.kindValue("power") ?? 0);
   }, [device]);
 
   const timingLoading = useSectionLoad(openSection, "timing", () =>
@@ -305,7 +305,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
     { section: "notifications", icon: "fa-bell" },
   ];
   // live value from WebSocket telemetry, falling back to the snapshot fetched when the popup opened
-  const chipTemp = device.state.chipTemperature ?? chipTemperature;
+  const chipTemp = device.kindValue("chip_temperature") ?? chipTemperature;
   const showChipChart = device.profile.features.chipTemp && onToggleChipChart != null;
   const wideSection = openSection === "timers" || openSection === "rules" || openSection === "notifications";
 

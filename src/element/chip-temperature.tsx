@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Line } from "react-chartjs-2";
 import HttpApi from "../api/http.ts";
 import DeviceEvent from "../api/types/device.ts";
-import SensorEventStat from "../api/types/sensor-event-stat.ts";
 import { SensorEvent } from "../api/types/ws-event.ts";
 import { CHART_COLORS, indexTooltip, lineChartBase, timeAxis } from "../chart-setup.ts";
 
@@ -27,7 +26,7 @@ function upsert(points: Point[], time: number, value: number): Point[] {
   const last = points.at(-1);
   if (last && last.time === bucket) {
     const count = last.count + 1;
-    const avg = last.value == null ? value : (last.value * last.count + value) / count;
+    const avg = last.value == null || last.count === 0 ? value : (last.value * last.count + value) / count;
     return [...points.slice(0, -1), { time: bucket, value: avg, count }];
   }
   if (!last || bucket > last.time) {
@@ -38,25 +37,34 @@ function upsert(points: Point[], time: number, value: number): Point[] {
 
 /**
  * ESP32 chip temperature (Tasmota SetOption146 1) for the last 24 h. Mounted by the device
- * page while the chart toggle in the config button line is on (devices with "store chip
- * temperature" only; mount with key={device.id}). The current value lives in the hardware popup.
+ * page while the chart toggle in the config button line is on (devices reporting it; mount
+ * with key={device.id}). Reads the device's chip_temperature series (kept 24 h). The current
+ * value lives in the hardware popup.
  */
 export default function ChipTemperature({ api, device, latestSensorEvent }: ChipTemperatureProperties) {
   const { t } = useTranslation();
-  const [points, setPoints] = useState<Point[] | undefined>(undefined);
+  const chip = device.series.find(s => s.kind === "chip_temperature");
+  const [points, setPoints] = useState<Point[] | undefined>(chip ? undefined : []);
 
   useEffect(() => {
-    api.sensorsConfigurable(device.id, "24h", "5m").then((stats: SensorEventStat[]) =>
-      // the API labels a step with its end; live readings are keyed by bucket start
-      setPoints(stats.map(s => ({ time: s.time - BUCKET_S, value: s.chipTemperatureAvg ?? null, count: 1 }))),
-    );
+    if (!chip) return;
+    api.seriesChart(device.id, "24h", "5m", undefined, [chip.id]).then(chart => {
+      // every step of the range (empty ones break the line), labelled with its start
+      const byTime = new Map((chart.series[chip.id] ?? []).map(p => [p.time, p]));
+      const points: Point[] = [];
+      for (let time = chart.from; time < chart.to; time += chart.step || BUCKET_S) {
+        const p = byTime.get(time);
+        points.push({ time, value: p?.avg ?? null, count: p?.count ?? 0 });
+      }
+      setPoints(points);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [chip?.id]);
 
   useEffect(() => {
     const e = latestSensorEvent;
-    if (!e || e.deviceId !== device.id || e.chipTemperature == null) return;
-    const value = e.chipTemperature;
+    const value = chip ? e?.values[chip.id] : undefined;
+    if (!e || e.deviceId !== device.id || value == null) return;
     setPoints(prev => prev ? upsert(prev, e.time, value) : prev);
   }, [latestSensorEvent]);
 

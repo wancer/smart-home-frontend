@@ -69,9 +69,9 @@ export default function MqCalibration({ api, device, devices }: Props) {
   const [msg, setMsg] = useState<Msg>(null);
 
   const all = Object.values(devices);
-  const references = all.filter(d => d.id !== device.id && d.state.co2 != null);
+  const references = all.filter(d => d.id !== device.id && d.kindValue("co2") != null);
   const [refId, setRefId] = useState<number | "manual">(references[0]?.id ?? "manual");
-  const [ppm, setPpm] = useState<number>(references[0]?.state.co2 ?? 420);
+  const [ppm, setPpm] = useState<number>(references[0]?.kindValue("co2") ?? 420);
   const [manualR0, setManualR0] = useState<number>(0);
 
   const apply = (c: MqConfig) => {
@@ -86,7 +86,7 @@ export default function MqCalibration({ api, device, devices }: Props) {
   }, [device.id]);
 
   // follow the reference sensor's live reading
-  const refCo2 = refId === "manual" ? null : all.find(d => d.id === refId)?.state.co2 ?? null;
+  const refCo2 = refId === "manual" ? null : all.find(d => d.id === refId)?.kindValue("co2") ?? null;
   useEffect(() => {
     if (refCo2 != null) setPpm(refCo2);
   }, [refCo2]);
@@ -217,7 +217,7 @@ export default function MqCalibration({ api, device, devices }: Props) {
           <Col xs="12" sm="6">
             <Form.Select size="sm" aria-label={t('configPanel.mq_ppmSource')} value={refId}
               onChange={e => setRefId(e.target.value === "manual" ? "manual" : +e.target.value)}>
-              {references.map(d => <option key={d.id} value={d.id}>{d.name} ({d.state.co2} ppm)</option>)}
+              {references.map(d => <option key={d.id} value={d.id}>{d.name} ({d.kindValue("co2")?.toFixed(0)} ppm)</option>)}
               <option value="manual">{t('configPanel.mq_ppmManual')}</option>
             </Form.Select>
           </Col>

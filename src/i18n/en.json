@@ -24,7 +24,7 @@
     "cancel": "Cancel"
   },
   "devicePage": {
-    "rawValues": "Raw sensor values",
+    "rawValues": "Other sensor values",
     "sensor": "Sensor",
     "online": "Online",
     "latest": "Latest",
@@ -40,7 +40,16 @@
     "chart_light": "Light",
     "chart_dcPower": "DC power",
     "chart_dcVI": "DC V/A",
-    "noData": "No data for this period"
+    "noData": "No data for this period",
+    "chart_acVI": "AC V/A",
+    "chart_acExtra": "VA/var",
+    "chart_pf": "Power factor",
+    "seriesSettings": "Sensor values",
+    "seriesSettingsHint": "Rename values or hide them from the tiles, charts and dashboard. Hidden values are still stored.",
+    "seriesSensor": "Sensor value",
+    "seriesLabel": "Name",
+    "seriesHidden": "Hidden",
+    "chartThis": "Chart"
   },
   "devicesAdmin": {
     "title": "Devices",
@@ -348,19 +357,6 @@
     "save": "Save",
     "saving": "Saving…",
     "cancel": "Cancel",
-    "metric_power": "Power",
-    "metric_current": "Current",
-    "metric_voltage": "Voltage",
-    "metric_co2": "CO₂",
-    "metric_temperature": "Temperature",
-    "metric_humidity": "Humidity",
-    "metric_pressure": "Pressure",
-    "metric_gas_ratio": "Air quality (MQ)",
-    "metric_illuminance": "Illuminance",
-    "metric_color_temp": "Colour temperature",
-    "metric_dc_voltage": "DC voltage",
-    "metric_dc_current": "DC current",
-    "metric_dc_power": "DC power",
     "sumOffline": "Offline",
     "sumOfflineFor": "Offline for {{d}}",
     "sumOnline": "Back online",
@@ -368,7 +364,8 @@
     "sumAbove": "{{metric}} above {{value}}",
     "sumAboveFor": "{{metric}} above {{value}} for {{d}}",
     "sumBelow": "{{metric}} below {{value}}",
-    "sumBelowFor": "{{metric}} below {{value}} for {{d}}"
+    "sumBelowFor": "{{metric}} below {{value}} for {{d}}",
+    "noSeries": "no data source"
   },
   "app": {
     "loading": "Loading...",
@@ -410,5 +407,26 @@
     "minutes": "{{count}} min",
     "hours": "{{count}} h",
     "days": "{{count}} d"
+  },
+  "kinds": {
+    "power": "Power",
+    "apparent_power": "Apparent power",
+    "reactive_power": "Reactive power",
+    "power_factor": "Power factor",
+    "current": "Current",
+    "voltage": "Voltage",
+    "temperature": "Temperature",
+    "humidity": "Humidity",
+    "dew_point": "Dew point",
+    "co2": "CO₂",
+    "pressure": "Pressure",
+    "gas_ratio": "Air quality (MQ)",
+    "illuminance": "Illuminance",
+    "color_temp": "Colour temperature",
+    "dc_power": "DC power",
+    "dc_current": "DC current",
+    "dc_voltage": "DC voltage",
+    "chip_temperature": "Chip temperature",
+    "raw": "Raw value"
   }
 }

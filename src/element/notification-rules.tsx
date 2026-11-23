@@ -9,7 +9,6 @@ import {
   DeviceNotifications,
   MAX_DURATION_SEC,
   MAX_MESSAGE_LENGTH,
-  METRIC_UNITS,
   NOTIFICATION_KINDS,
   NotificationKind,
   NotificationRule,
@@ -17,6 +16,8 @@ import {
   THRESHOLD_KINDS,
 } from "../api/types/notification";
 import { useToasts } from "./use-toasts";
+import { Series } from "../api/types/series";
+import { kindName, seriesLabel, unitLabel } from "../kinds";
 
 type Props = { api: HttpApi; device: DeviceEvent };
 
@@ -31,17 +32,20 @@ function describeError(e: unknown, fallback: string): string {
   return fallback;
 }
 
-function metricLabel(t: TFunction, metric: string): string {
-  return t("notifications.metric_" + metric, { defaultValue: metric });
+/** The watched series' name; a legacy rule without one shows its old metric (a kind). */
+function ruleSeriesName(t: TFunction, r: NotificationRuleInput & { metric?: string }, series: Series[]): string {
+  const s = series.find(x => x.id === r.seriesId);
+  if (s) return seriesLabel(t, s, series);
+  return r.metric ? `${kindName(t, r.metric)} (${t("notifications.noSeries")})` : t("notifications.noSeries");
 }
 
-function withUnit(metric: string, value: number): string {
-  const unit = METRIC_UNITS[metric];
+function withUnit(s: Series | undefined, value: number): string {
+  const unit = s?.unit;
   if (!unit) return String(value);
   return unit === "%" || unit === "°C" ? `${value}${unit}` : `${value} ${unit}`;
 }
 
-function summarizeRule(t: TFunction, r: NotificationRuleInput): string {
+function summarizeRule(t: TFunction, r: NotificationRuleInput & { metric?: string }, series: Series[]): string {
   const timed = r.duration > 0;
   const d = timed ? formatDuration(t, r.duration) : "";
   switch (r.kind) {
@@ -51,7 +55,8 @@ function summarizeRule(t: TFunction, r: NotificationRuleInput): string {
       return timed ? t("notifications.sumOnlineAfter", { d }) : t("notifications.sumOnline");
     case "above":
     case "below": {
-      const params = { metric: metricLabel(t, r.metric), value: withUnit(r.metric, r.threshold), d };
+      const s = series.find(x => x.id === r.seriesId);
+      const params = { metric: ruleSeriesName(t, r, series), value: withUnit(s, r.threshold), d };
       const key = r.kind === "above" ? "sumAbove" : "sumBelow";
       return t(`notifications.${key}${timed ? "For" : ""}`, params);
     }
@@ -62,7 +67,7 @@ function summarizeRule(t: TFunction, r: NotificationRuleInput): string {
 
 const toInput = (r: NotificationRule): NotificationRuleInput => ({
   kind: r.kind,
-  metric: r.metric,
+  seriesId: r.seriesId,
   threshold: r.threshold,
   duration: r.duration,
   notifyRecovery: r.notifyRecovery,
@@ -114,7 +119,7 @@ export default function NotificationRules({ api, device }: Props) {
   };
 
   const remove = async (r: NotificationRule) => {
-    if (!confirm(t("notifications.deleteConfirm", { name: summarizeRule(t, r) }))) return;
+    if (!confirm(t("notifications.deleteConfirm", { name: summarizeRule(t, r, data?.series ?? []) }))) return;
     try {
       await api.deleteNotification(deviceId, r.id);
       setData(prev => prev && ({ ...prev, rules: prev.rules.filter(x => x.id !== r.id) }));
@@ -137,7 +142,7 @@ export default function NotificationRules({ api, device }: Props) {
           api={api}
           deviceId={deviceId}
           rule={editor.rule}
-          metrics={data.metrics}
+          series={data.series}
           onClose={() => setEditor(null)}
           onSaved={onSaved}
         />
@@ -177,7 +182,7 @@ export default function NotificationRules({ api, device }: Props) {
             <div className="d-flex justify-content-between align-items-start gap-2">
               <div className="min-w-0">
                 <div className="fw-bold">
-                  {summarizeRule(t, r)}
+                  {summarizeRule(t, r, data.series)}
                   {r.active && (
                     <span className="badge text-bg-danger ms-2 align-middle" title={t("notifications.activeHint")}>
                       {t("notifications.active")}
@@ -225,19 +230,21 @@ export default function NotificationRules({ api, device }: Props) {
 
 // ---- editor --------------------------------------------------------------
 
-type Preset = { key: string; input: Omit<NotificationRuleInput, "enabled" | "message"> };
+/** A preset's `seriesKind` picks the device's first visible series of that kind. */
+type Preset = { key: string; seriesKind?: string; input: Omit<NotificationRuleInput, "enabled" | "message" | "seriesId"> };
 
 const PRESETS: Preset[] = [
-  { key: "presetOffline", input: { kind: "offline", metric: "", threshold: 0, duration: 300, notifyRecovery: true } },
-  { key: "presetOnline", input: { kind: "online", metric: "", threshold: 0, duration: 0, notifyRecovery: false } },
-  { key: "presetCo2", input: { kind: "above", metric: "co2", threshold: 1000, duration: 0, notifyRecovery: true } },
-  { key: "presetHumidity", input: { kind: "above", metric: "humidity", threshold: 70, duration: 0, notifyRecovery: true } },
-  { key: "presetApplianceDone", input: { kind: "below", metric: "power", threshold: 5, duration: 300, notifyRecovery: false } },
+  { key: "presetOffline", input: { kind: "offline", threshold: 0, duration: 300, notifyRecovery: true } },
+  { key: "presetOnline", input: { kind: "online", threshold: 0, duration: 0, notifyRecovery: false } },
+  { key: "presetCo2", seriesKind: "co2", input: { kind: "above", threshold: 1000, duration: 0, notifyRecovery: true } },
+  { key: "presetHumidity", seriesKind: "humidity", input: { kind: "above", threshold: 70, duration: 0, notifyRecovery: true } },
+  { key: "presetApplianceDone", seriesKind: "power", input: { kind: "below", threshold: 5, duration: 300, notifyRecovery: false } },
 ];
 
 type Draft = {
   kind: NotificationKind;
-  metric: string;
+  /** "" = none picked. */
+  seriesId: string;
   threshold: string;
   durationMin: string;
   notifyRecovery: boolean;
@@ -248,7 +255,7 @@ type Draft = {
 function toDraft(r: NotificationRuleInput): Draft {
   return {
     kind: r.kind,
-    metric: r.metric,
+    seriesId: r.seriesId === null ? "" : String(r.seriesId),
     threshold: String(r.threshold),
     durationMin: String(+(r.duration / 60).toFixed(2)),
     notifyRecovery: r.notifyRecovery,
@@ -275,33 +282,35 @@ type EditorProps = {
   api: HttpApi;
   deviceId: number;
   rule: NotificationRule | null;
-  metrics: string[];
+  series: Series[];
   onClose: () => void;
   onSaved: (rule: NotificationRule, created: boolean) => void;
 };
 
-function RuleEditor({ api, deviceId, rule, metrics, onClose, onSaved }: EditorProps) {
+function RuleEditor({ api, deviceId, rule, series, onClose, onSaved }: EditorProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Draft>(() =>
     rule
       ? toDraft(rule)
-      : { kind: "offline", metric: "", threshold: "", durationMin: "0", notifyRecovery: false, message: "", enabled: true });
+      : { kind: "offline", seriesId: "", threshold: "", durationMin: "0", notifyRecovery: false, message: "", enabled: true });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const patch = (p: Partial<Draft>) => setDraft(prev => ({ ...prev, ...p }));
 
-  const hasMetrics = metrics.length > 0;
-  // Keep the rule's current kind/metric selectable even if the device no longer reports it.
-  const kinds = NOTIFICATION_KINDS.filter(k => !usesThreshold(k) || hasMetrics || k === rule?.kind);
-  const metricOptions = draft.metric && !metrics.includes(draft.metric) ? [draft.metric, ...metrics] : metrics;
-  const presets = rule ? [] : PRESETS.filter(p => !p.input.metric || metrics.includes(p.input.metric));
+  // visible series, plus the rule's current one even if it's hidden now
+  const options = series.filter(s => !s.hidden || String(s.id) === draft.seriesId);
+  const hasSeries = options.length > 0;
+  const kinds = NOTIFICATION_KINDS.filter(k => !usesThreshold(k) || hasSeries || k === rule?.kind);
+  const presetSeries = (p: Preset) => p.seriesKind ? options.find(s => s.kind === p.seriesKind) : undefined;
+  const presets = rule ? [] : PRESETS.filter(p => !p.seriesKind || presetSeries(p));
+  const picked = series.find(s => String(s.id) === draft.seriesId);
 
   const changeKind = (kind: NotificationKind) =>
-    patch(usesThreshold(kind) && !draft.metric ? { kind, metric: metrics[0] ?? "" } : { kind });
+    patch(usesThreshold(kind) && !draft.seriesId ? { kind, seriesId: options[0] ? String(options[0].id) : "" } : { kind });
 
   const applyPreset = (p: Preset) =>
-    setDraft(prev => toDraft({ ...p.input, message: prev.message, enabled: prev.enabled }));
+    setDraft(prev => toDraft({ ...p.input, seriesId: presetSeries(p)?.id ?? null, message: prev.message, enabled: prev.enabled }));
 
   const threshold = usesThreshold(draft.kind);
   const dur = durationSec(draft);
@@ -309,7 +318,7 @@ function RuleEditor({ api, deviceId, rule, metrics, onClose, onSaved }: EditorPr
   const valid =
     dur !== null &&
     draft.message.length <= MAX_MESSAGE_LENGTH &&
-    (!threshold || (draft.metric !== "" && thr !== null));
+    (!threshold || (picked !== undefined && thr !== null));
 
   const save = async () => {
     if (!valid) return;
@@ -317,7 +326,7 @@ function RuleEditor({ api, deviceId, rule, metrics, onClose, onSaved }: EditorPr
     setError(null);
     const input: NotificationRuleInput = {
       kind: draft.kind,
-      metric: threshold ? draft.metric : "",
+      seriesId: threshold && picked ? picked.id : null,
       threshold: threshold ? (thr as number) : 0,
       duration: dur as number,
       notifyRecovery: hasRecovery(draft.kind) && draft.notifyRecovery,
@@ -367,12 +376,12 @@ function RuleEditor({ api, deviceId, rule, metrics, onClose, onSaved }: EditorPr
             <Form.Group className="mb-3">
               <Form.Label>{t("notifications.metric")}</Form.Label>
               <Form.Select
-                value={draft.metric}
-                isInvalid={draft.metric === ""}
-                onChange={e => patch({ metric: e.target.value })}
+                value={picked ? draft.seriesId : ""}
+                isInvalid={!picked}
+                onChange={e => patch({ seriesId: e.target.value })}
               >
-                {draft.metric === "" && <option value="">{t("notifications.pickMetric")}</option>}
-                {metricOptions.map(m => <option key={m} value={m}>{metricLabel(t, m)}</option>)}
+                {!picked && <option value="">{rule?.metric ? ruleSeriesName(t, rule, series) : t("notifications.pickMetric")}</option>}
+                {options.map(s => <option key={s.id} value={String(s.id)}>{seriesLabel(t, s, series)}</option>)}
               </Form.Select>
             </Form.Group>
 
@@ -387,7 +396,7 @@ function RuleEditor({ api, deviceId, rule, metrics, onClose, onSaved }: EditorPr
                   isInvalid={draft.threshold !== "" && thr === null}
                   onChange={e => patch({ threshold: e.target.value })}
                 />
-                {METRIC_UNITS[draft.metric] && <InputGroup.Text>{METRIC_UNITS[draft.metric]}</InputGroup.Text>}
+                {picked && unitLabel(picked) && <InputGroup.Text>{unitLabel(picked)}</InputGroup.Text>}
               </InputGroup>
             </Form.Group>
           </>
@@ -445,9 +454,9 @@ function RuleEditor({ api, deviceId, rule, metrics, onClose, onSaved }: EditorPr
           <div className="text-muted small mt-3">
             <i className="fa-solid fa-eye me-1"></i>
             {summarizeRule(t, {
-              kind: draft.kind, metric: draft.metric, threshold: thr ?? 0, duration: dur ?? 0,
+              kind: draft.kind, seriesId: picked?.id ?? null, threshold: thr ?? 0, duration: dur ?? 0,
               notifyRecovery: draft.notifyRecovery, message: draft.message, enabled: draft.enabled,
-            })}
+            }, series)}
           </div>
         )}
       </div>

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
-import { Button, ButtonGroup, Col, Table } from "react-bootstrap";
+import { Alert, Button, ButtonGroup, Col, Form, Modal, Table } from "react-bootstrap";
 import DeviceConfigPanel from "../element/device-config-panel.tsx";
 import { Line } from "react-chartjs-2";
 
 import DeviceEvent from "../api/types/device.ts";
 import { CHART_COLORS, ChartColor, indexTooltip, lineChartBase, timeAxis } from "../chart-setup.ts";
 import HttpApi from "../api/http.ts";
-import SensorEventStat, { StatKind } from "../api/types/sensor-event-stat.ts";
-import { CHART_GROUPS, formatMetric, Metric, METRIC_BY_KEY, MetricKey, METRICS, reportedMetrics } from "../metrics.ts";
+import { Series, SeriesChart, SeriesPoint } from "../api/types/series.ts";
+import { CHART_GROUPS, formatValue, kindInfo, kindName, seriesLabel, sortSeries, unitLabel } from "../kinds.ts";
 import { SensorEvent } from "../api/types/ws-event.ts";
 import PowerIcon from "../element/power-icon.tsx";
 import IrPanel from "../element/ir-panel.tsx";
@@ -21,98 +21,93 @@ type DevicePageProperties = {
   api: HttpApi;
   devices: DeviceEvent[];
   latestSensorEvent: SensorEvent | null;
+  onDeviceChange: (device: DeviceEvent) => void;
 };
 
-function weightedAvg(prev: number | null | undefined, next: number, n: number): number {
-  if (n === 1 || prev == null) return next;
-  return (prev * (n - 1) + next) / n;
-}
+/**
+ * The loaded chart: the step actually used (0 = raw readings), the x positions (every step
+ * of the range, or every reading time when raw) and per series its points by time.
+ */
+type ChartData = {
+  step: number;
+  times: number[];
+  bySeries: Record<number, Record<number, SeriesPoint>>;
+};
 
-function bucketMin(prev: number | null | undefined, next: number, n: number): number {
-  return n === 1 || prev == null ? next : Math.min(prev, next);
-}
-
-function bucketMax(prev: number | null | undefined, next: number, n: number): number {
-  return n === 1 || prev == null ? next : Math.max(prev, next);
-}
-
-// buildBucketStat folds a live reading into its bucket. Every metric the reading carries is
-// averaged; one it lacks keeps the bucket's earlier values.
-function buildBucketStat(bucketTime: number, e: SensorEvent, prev: SensorEventStat | null, n: number): SensorEventStat {
-  const stat: Record<string, number | null> = {
-    time: bucketTime,
-    powerConsumed: prev?.powerConsumed ?? null,
-  };
-
-  for (const m of METRICS) {
-    const v = e[m.key];
-    const pAvg = prev?.get(m.key, "Avg") ?? null;
-    const pMin = prev?.get(m.key, "Min") ?? null;
-    const pMax = prev?.get(m.key, "Max") ?? null;
-    if (v == null) {
-      stat[m.key + "Avg"] = pAvg;
-      stat[m.key + "Min"] = pMin;
-      stat[m.key + "Max"] = pMax;
-      continue;
+function toChartData(chart: SeriesChart): ChartData {
+  const bySeries: ChartData["bySeries"] = {};
+  const seen = new Set<number>();
+  for (const [id, points] of Object.entries(chart.series)) {
+    const byTime: Record<number, SeriesPoint> = {};
+    for (const p of points) {
+      byTime[p.time] = p;
+      seen.add(p.time);
     }
-    stat[m.key + "Avg"] = weightedAvg(pAvg, v, n);
-    stat[m.key + "Min"] = bucketMin(pMin, v, n);
-    stat[m.key + "Max"] = bucketMax(pMax, v, n);
+    bySeries[Number(id)] = byTime;
   }
-
-  return new SensorEventStat(stat);
+  let times: number[];
+  if (chart.step > 0) {
+    times = [];
+    for (let t = chart.from; t < chart.to; t += chart.step) times.push(t);
+  } else {
+    times = [...seen].sort((a, b) => a - b);
+  }
+  return { step: chart.step, times, bySeries };
 }
 
-// upsertBucket adds a live reading to the chart: into the last point if it's in the same
-// bucket, otherwise as a new point (bucketSize 0 = raw: every reading is a point). Points
-// older than windowSeconds are dropped, so the chart slides with time.
-function upsertBucket(
-  events: SensorEventStat[],
-  e: SensorEvent,
-  bucketSize: number,
-  windowSeconds: number,
-  counts: Record<number, number>,
-): SensorEventStat[] {
-  const bucketTime = bucketSize === 0 ? e.time : Math.floor(e.time / bucketSize) * bucketSize;
-  const last = events.at(-1);
-
-  if (last && last.time === bucketTime) {
-    const n = (counts[bucketTime] ?? 1) + 1;
-    counts[bucketTime] = n;
-    return [...events.slice(0, -1), buildBucketStat(bucketTime, e, last, n)];
-  }
-
-  if (!last || bucketTime > last.time) {
-    counts[bucketTime] = 1;
-    const kept = events.filter(r => r.time > bucketTime - windowSeconds);
-    return [...kept, buildBucketStat(bucketTime, e, null, 1)];
-  }
-
-  return events;
+function mergePoint(prev: SeriesPoint | undefined, time: number, v: number): SeriesPoint {
+  if (!prev) return { time, avg: v, min: v, max: v, count: 1 };
+  const count = prev.count + 1;
+  return { time, avg: (prev.avg * prev.count + v) / count, min: Math.min(prev.min, v), max: Math.max(prev.max, v), count };
 }
 
-// chartStep is the step between points. The backend raises the requested one when the
-// device stores coarser buckets for that range, so it's read from the data.
-function chartStep(events: SensorEventStat[], requested: number): number {
-  if (requested === 0) return 0; // raw
-  return events.length > 1 ? events[1].time - events[0].time : requested;
+// addLive folds a live reading into the chart: into the last step if it's in it, otherwise as
+// new steps up to the reading's one (raw: every reading is a point). Points older than
+// windowSeconds are dropped, so the chart slides with time.
+function addLive(data: ChartData, e: SensorEvent, windowSeconds: number): ChartData {
+  const bucket = data.step === 0 ? e.time : Math.floor(e.time / data.step) * data.step;
+  const last = data.times.at(-1);
+  if (last !== undefined && bucket < last) return data;
+
+  let times = data.times;
+  if (last === undefined || bucket > last) {
+    const added: number[] = [];
+    if (data.step > 0 && last !== undefined) {
+      for (let t = last + data.step; t <= bucket; t += data.step) added.push(t);
+    } else {
+      added.push(bucket);
+    }
+    times = [...data.times, ...added].filter(t => t > bucket - windowSeconds);
+  }
+
+  const bySeries = { ...data.bySeries };
+  for (const [key, v] of Object.entries(e.values)) {
+    const id = Number(key);
+    const points = { ...(bySeries[id] ?? {}) };
+    points[bucket] = mergePoint(points[bucket], bucket, v);
+    bySeries[id] = points;
+  }
+  return { ...data, times, bySeries };
 }
 
-// withGaps marks outages in raw data, which has no empty steps: an empty point is inserted
-// where readings are more than 3× the usual interval apart, so lines break there and the
-// online chart drops to offline.
-function withGaps(events: SensorEventStat[]): SensorEventStat[] {
-  if (events.length < 3) return events;
-  const intervals = events.slice(1).map((r, i) => r.time - events[i].time).sort((a, b) => a - b);
+// withGaps marks outages in raw data, which has no empty steps: an empty x position is
+// inserted where readings are more than 3× the usual interval apart, so lines break there and
+// the online chart drops to offline.
+function withGaps(times: number[]): number[] {
+  if (times.length < 3) return times;
+  const intervals = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
   const limit = 3 * Math.max(1, intervals[Math.floor(intervals.length / 2)]);
-  const result: SensorEventStat[] = [events[0]];
-  for (let i = 1; i < events.length; i++) {
-    if (events[i].time - events[i - 1].time > limit) {
-      result.push(new SensorEventStat({ time: events[i - 1].time + limit }));
-    }
-    result.push(events[i]);
+  const result = [times[0]];
+  for (let i = 1; i < times.length; i++) {
+    if (times[i] - times[i - 1] > limit) result.push(times[i - 1] + limit);
+    result.push(times[i]);
   }
   return result;
+}
+
+function hasData(data: ChartData | undefined, id: number): boolean {
+  const points = data?.bySeries[id];
+  return points !== undefined && data!.times.some(t => points[t] !== undefined);
 }
 
 // bandDatasets draws the min-max range as a filled band (max fills down to min). They must
@@ -155,34 +150,32 @@ function ButtonSelector<T extends string>({ options, labels, current, onChange }
   );
 }
 
-export function DevicePage({ api, devices, latestSensorEvent }: DevicePageProperties) {
+export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: DevicePageProperties) {
   const { t } = useTranslation();
   const { idStr } = useParams();
   const deviceId = typeof idStr === "undefined" ? 0 : +idStr;
 
-  let device = devices[deviceId];
+  const device = devices[deviceId];
 
   const periods = chartPeriods(device);
   const [periodIndex, setPeriodIndex] = useState(() => defaultPeriodIndex(periods));
   const period = periods[Math.min(periodIndex, periods.length - 1)];
   // offset counts pages back from now: 0 is the live page, 1 the previous whole hour/day/…
   const [offset, setOffset] = useState(0);
-  const [events, setEvents] = useState<SensorEventStat[] | undefined>(undefined);
+  const [data, setData] = useState<ChartData | undefined>(undefined);
   const [chartGroupId, setChartGroupId] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<ChartMode>("sensor");
   const [chipChartOpen, setChipChartOpen] = useState(false);
-  const counts = useRef<Record<number, number>>({});
-  const chartEvents = events !== undefined && period.step === 0 ? withGaps(events) : events;
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const loadId = useRef(0);
 
-  // loadEvents fetches the chart; a slower earlier request can't overwrite it.
-  function loadEvents(p: ChartPeriod, pageOffset: number) {
+  // loadData fetches the chart (every series); a slower earlier request can't overwrite it.
+  function loadData(p: ChartPeriod, pageOffset: number) {
     const id = ++loadId.current;
-    setEvents(undefined);
-    counts.current = {};
+    setData(undefined);
     const scale = p.step === 0 ? "raw" : `${p.step}s`;
-    api.sensorsConfigurable(deviceId, `${p.window}s`, scale, pageEnd(p.window, pageOffset)).then(loaded => {
-      if (id === loadId.current) setEvents(loaded);
+    api.seriesChart(deviceId, `${p.window}s`, scale, pageEnd(p.window, pageOffset)).then(loaded => {
+      if (id === loadId.current) setData(toChartData(loaded));
     });
   }
 
@@ -193,30 +186,31 @@ export function DevicePage({ api, devices, latestSensorEvent }: DevicePageProper
     setChartGroupId(null);
     setChartMode("sensor");
     setChipChartOpen(false);
+    setSettingsOpen(false);
 
-    if (device.isIrRemote()) {
-      setEvents(undefined);
+    if (device.hasSeriesData()) {
+      loadData(periods[index], 0);
     } else {
-      loadEvents(periods[index], 0);
+      setData(undefined);
     }
   }, [deviceId]);
 
   useEffect(() => {
     if (!latestSensorEvent || latestSensorEvent.deviceId !== deviceId || offset !== 0) return;
     const e = latestSensorEvent;
-    setEvents(prev => prev ? upsertBucket(prev, e, chartStep(prev, period.step), period.window, counts.current) : prev);
+    setData(prev => prev ? addLive(prev, e, period.window) : prev);
   }, [latestSensorEvent]);
 
   function changePeriod(index: number) {
     if (index === periodIndex) return;
     setPeriodIndex(index);
     setOffset(0);
-    loadEvents(periods[index], 0);
+    loadData(periods[index], 0);
   }
 
   function changeOffset(newOffset: number) {
     setOffset(newOffset);
-    loadEvents(period, newOffset);
+    loadData(period, newOffset);
   }
 
   const oldest = device.sensorHistory?.oldest;
@@ -244,10 +238,14 @@ export function DevicePage({ api, devices, latestSensorEvent }: DevicePageProper
     </>
   );
 
+  const times = data === undefined ? undefined : data.step === 0 ? withGaps(data.times) : data.times;
+  const visible = device.visibleSeries();
   // Chart tabs for what the device reports (now or in the loaded range), not what its type implies.
-  const chartGroups = CHART_GROUPS.filter(g => g.metrics.some(k =>
-    device.state[k] != null || chartEvents?.some(r => r.get(k, "Avg") != null)));
+  const groupSeries = (kinds: string[]) => visible.filter(s =>
+    kinds.includes(s.kind) && (device.state.values[s.id] != null || hasData(data, s.id)));
+  const chartGroups = CHART_GROUPS.filter(g => groupSeries(g.kinds).length > 0);
   const chartGroup = chartGroups.find(g => g.id === chartGroupId) ?? chartGroups[0];
+  const rawSeries = visible.filter(s => s.kind === "raw");
 
   return (
     <>
@@ -262,16 +260,23 @@ export function DevicePage({ api, devices, latestSensorEvent }: DevicePageProper
             chipChartOpen={chipChartOpen}
             onToggleChipChart={() => setChipChartOpen(o => !o)}
           />
+          {device.series.length > 0 && (
+            <Button variant="outline-secondary" size="sm" className="ms-auto" title={t("devicePage.seriesSettings")} onClick={() => setSettingsOpen(true)}>
+              <i className="fa fa-sliders" />
+            </Button>
+          )}
         </h2>
       </div>
+
+      {settingsOpen && <SeriesSettingsModal api={api} device={device} onClose={() => setSettingsOpen(false)} onSaved={onDeviceChange} />}
 
       { device.profile.features.chipTemp && chipChartOpen && <ChipTemperature key={"chip-" + device.id} api={api} device={device} latestSensorEvent={latestSensorEvent} /> }
 
       { device.isIrRemote() && <IrPanel key={"ir-" + device.id} api={api} device={device} devices={devices} /> }
 
-      { device.hasSensorData() && (
+      { device.hasSeriesData() && (
         <>
-          <MetricTiles device={device} />
+          <SeriesTiles device={device} />
 
           <div className="row">
             <div className="d-flex flex-wrap column-gap-2 align-items-center">
@@ -281,25 +286,26 @@ export function DevicePage({ api, devices, latestSensorEvent }: DevicePageProper
               )}
               <ButtonSelector options={["sensor", "online"] as ChartMode[]} labels={[t("devicePage.sensor"), t("devicePage.online")]} current={chartMode} onChange={setChartMode} />
             </div>
-            {chartMode === "sensor" && (chartEvents === undefined ? <ChartSpinner /> : <ChartMetrics events={chartEvents} window={period.window} metrics={chartGroup?.metrics ?? []} />)}
-            {chartMode === "online" && (chartEvents === undefined ? <ChartSpinner /> : <ChartOnline  events={chartEvents} window={period.window} />)}
+            {chartMode === "sensor" && (data === undefined || times === undefined
+              ? <ChartSpinner />
+              : <ChartSeries data={data} times={times} window={period.window} series={chartGroup ? groupSeries(chartGroup.kinds) : []} all={device.series} />)}
+            {chartMode === "online" && (data === undefined || times === undefined ? <ChartSpinner /> : <ChartOnline data={data} times={times} window={period.window} />)}
           </div>
+
+          {rawSeries.length > 0 && <RawSeriesPanel device={device} series={rawSeries} data={data} times={times} window={period.window} />}
         </>
       ) }
-
-      <RawValuesPanel device={device} />
     </>
   );
 }
 
-// RawValuesPanel lists every numeric field of the last telemetry, grouped by sensor, including
-// the ones no metric uses (TCS34725 Red/Green/Blue/Clear, a second sensor's duplicate value, ...).
-function RawValuesPanel({ device }: { device: DeviceEvent }) {
+// RawSeriesPanel lists the device's raw series (fields of no known kind: TCS34725
+// Red/Green/Blue/Clear, ANALOG A1, MQ Rs, …) with their live values; each can be charted.
+function RawSeriesPanel({ device, series, data, times, window }: { device: DeviceEvent; series: Series[]; data: ChartData | undefined; times: number[] | undefined; window: number }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const raw = device.state.raw;
-  if (!raw || Object.keys(raw).length === 0) return null;
-  const sensors = Object.keys(raw).sort();
+  const [charted, setCharted] = useState<number | null>(null);
+  const chartedSeries = series.find(s => s.id === charted);
   return (
     <div className="row mt-3">
       <div>
@@ -309,41 +315,137 @@ function RawValuesPanel({ device }: { device: DeviceEvent }) {
         </Button>
       </div>
       {open && (
-        <div style={{ maxWidth: 480 }}>
-          <Table size="sm" className="font-monospace">
-            <tbody>
-              {sensors.flatMap(sensor => Object.keys(raw[sensor]).sort().map((field, i) => (
-                <tr key={sensor + "." + field}>
-                  <td className="text-muted">{i === 0 ? sensor : ""}</td>
-                  <td>{field}</td>
-                  <td className="text-end">{raw[sensor][field]}</td>
-                </tr>
-              )))}
-            </tbody>
-          </Table>
-        </div>
+        <>
+          <div style={{ maxWidth: 520 }}>
+            <Table size="sm" className="font-monospace align-middle">
+              <tbody>
+                {series.map(s => {
+                  const v = device.state.values[s.id];
+                  return (
+                    <tr key={s.id}>
+                      <td>{seriesLabel(t, s, device.series)}</td>
+                      <td className="text-end">{v == null ? "—" : formatValue(s, v)}</td>
+                      <td className="text-end">
+                        <Button size="sm" variant={charted === s.id ? "primary" : "outline-secondary"} title={t("devicePage.chartThis")}
+                          onClick={() => setCharted(charted === s.id ? null : s.id)}>
+                          <i className="fa fa-chart-line" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          </div>
+          {chartedSeries && (data === undefined || times === undefined
+            ? <ChartSpinner />
+            : <ChartSeries data={data} times={times} window={window} series={[chartedSeries]} all={device.series} />)}
+        </>
       )}
     </div>
   );
 }
 
-// MetricTiles shows every value the device currently reports, whatever its sensor type.
-function MetricTiles({ device }: { device: DeviceEvent }) {
-  const values = reportedMetrics(device.state);
-  if (values.length === 0) return null;
+// SeriesTiles shows the live value of every visible main series (not raw / chip temperature).
+function SeriesTiles({ device }: { device: DeviceEvent }) {
+  const { t } = useTranslation();
+  const shown = device.mainSeries().filter(s => device.state.values[s.id] != null);
+  if (shown.length === 0) return null;
   return (
     <div className="row">
       <div className="row font-monospace">
-        {values.map(m => (
-          <Col xs={4} key={m.key}>
-            <h1>
-              <strong> {formatMetric(m, device.state[m.key] as number)} {m.unit} </strong>
-              {m.tag && <small className="text-muted fs-5">{m.tag}</small>}
+        {shown.map(s => (
+          <Col xs={4} key={s.id}>
+            <h1 className="mb-0">
+              <strong> {formatValue(s, device.state.values[s.id])} {s.unit} </strong>
+              {kindInfo(s.kind).tag && <small className="text-muted fs-5">{kindInfo(s.kind).tag}</small>}
             </h1>
+            <div className="text-muted small mb-2">{seriesLabel(t, s, device.series)}</div>
           </Col>
         ))}
       </div>
     </div>
+  );
+}
+
+// SeriesSettingsModal edits every series' label and hidden flag (hidden series are still
+// stored, just not shown in tiles, charts and the dashboard).
+function SeriesSettingsModal({ api, device, onClose, onSaved }: { api: HttpApi; device: DeviceEvent; onClose: () => void; onSaved: (d: DeviceEvent) => void }) {
+  const { t } = useTranslation();
+  const [drafts, setDrafts] = useState<Record<number, { label: string; hidden: boolean }>>(() =>
+    Object.fromEntries(device.series.map(s => [s.id, { label: s.label ?? "", hidden: s.hidden }])));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const patch = (id: number, p: Partial<{ label: string; hidden: boolean }>) =>
+    setDrafts(prev => ({ ...prev, [id]: { ...prev[id], ...p } }));
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      let series = device.series;
+      for (const s of device.series) {
+        const d = drafts[s.id];
+        const label = d.label.trim() === "" ? null : d.label.trim();
+        if (label === s.label && d.hidden === s.hidden) continue;
+        const updated = await api.updateSeries(device.id, s.id, { label, hidden: d.hidden });
+        series = series.map(x => x.id === updated.id ? updated : x);
+      }
+      const copy = device.clone();
+      copy.series = sortSeries(series);
+      onSaved(copy);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
+    }
+  };
+
+  // derived names as placeholders, as they'd be with the drafted hidden flags
+  const drafted = device.series.map(s => ({ ...s, label: null, hidden: drafts[s.id].hidden }));
+  return (
+    <Modal show onHide={onClose} size="lg">
+      <Modal.Header closeButton>
+        <Modal.Title>{t("devicePage.seriesSettings")}</Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        <p className="text-muted small">{t("devicePage.seriesSettingsHint")}</p>
+        <Table size="sm" className="align-middle">
+          <thead>
+            <tr>
+              <th>{t("devicePage.seriesSensor")}</th>
+              <th>{t("devicePage.seriesLabel")}</th>
+              <th className="text-center">{t("devicePage.seriesHidden")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {device.series.map((s, i) => (
+              <tr key={s.id}>
+                <td>
+                  <div className="font-monospace small">{s.source}.{s.field}</div>
+                  <div className="text-muted small">{kindName(t, s.kind)}{unitLabel(s) && `, ${unitLabel(s)}`}</div>
+                </td>
+                <td>
+                  <Form.Control size="sm" maxLength={64} value={drafts[s.id].label}
+                    placeholder={seriesLabel(t, drafted[i], drafted)}
+                    onChange={e => patch(s.id, { label: e.target.value })} />
+                </td>
+                <td className="text-center">
+                  <Form.Check type="switch" id={`series-hidden-${s.id}`} aria-label={t("devicePage.seriesHidden")}
+                    checked={drafts[s.id].hidden} onChange={e => patch(s.id, { hidden: e.target.checked })} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+        {error && <Alert variant="danger" className="mb-0">{error}</Alert>}
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="secondary" onClick={onClose}>{t("dashboard.cancel")}</Button>
+        <Button variant="primary" onClick={save} disabled={saving}>{saving ? t("dashboard.saving") : t("dashboard.save")}</Button>
+      </Modal.Footer>
+    </Modal>
   );
 }
 
@@ -357,11 +459,12 @@ function ChartSpinner() {
   );
 }
 
-type ChartProperties = { events: SensorEventStat[]; window: number };
+type ChartProperties = { data: ChartData; times: number[]; window: number };
 
-function ChartOnline({ events, window }: ChartProperties) {
-  const data = {
-    labels: chartLabels(events.map(r => r.time), window),
+function ChartOnline({ data, times, window }: ChartProperties) {
+  const all = Object.values(data.bySeries);
+  const chart = {
+    labels: chartLabels(times, window),
     datasets: [
       {
         label: "Online",
@@ -370,7 +473,7 @@ function ChartOnline({ events, window }: ChartProperties) {
         fill: true,
         stepped: true,
         pointRadius: 0,
-        data: events.map((r) => METRICS.some(m => r.get(m.key, "Avg") != null) ? 1 : 0),
+        data: times.map(time => all.some(points => points[time] !== undefined) ? 1 : 0),
       },
     ],
   };
@@ -389,54 +492,62 @@ function ChartOnline({ events, window }: ChartProperties) {
       },
     },
   };
-  return <Line data={data} options={options} />;
+  return <Line data={chart} options={options} />;
 }
 
-// ChartMetrics draws one or two metrics (left / right axis), each as its average with a
-// min-max band. A metric with no reading in the whole range is left out.
-function ChartMetrics({ events, window, metrics }: ChartProperties & { metrics: MetricKey[] }) {
+// ChartSeries draws series, each as its average with a min-max band, on up to two y axes (one
+// per unit, in order; further units share the right one). Several series of one kind get the
+// same colour, the later ones dashed. A series with no reading in the range is left out.
+function ChartSeries({ data, times, window, series, all }: ChartProperties & { series: Series[]; all: Series[] }) {
   const { t } = useTranslation();
-  const shown = metrics.map(k => METRIC_BY_KEY[k]).filter(m => events.some(r => r.get(m.key, "Avg") != null));
+  const shown = series.filter(s => times.some(time => data.bySeries[s.id]?.[time] !== undefined));
   if (shown.length === 0) {
     return <div className="text-center text-muted py-5">{t("devicePage.noData")}</div>;
   }
 
-  const round = (m: Metric, v: number | null) => v == null || m.precision === undefined ? v : +v.toFixed(m.precision);
-  const series = (m: Metric, kind: StatKind) => events.map(r => round(m, r.get(m.key, kind)));
-  const axisIds = ["y", "y1"];
+  const units: string[] = [];
+  for (const s of shown) if (!units.includes(unitLabel(s))) units.push(unitLabel(s));
+  const axisOf = (s: Series) => units.indexOf(unitLabel(s)) === 0 ? "y" : "y1";
+  const seenKinds: Record<string, number> = {};
 
-  const datasets = shown.flatMap((m, i) => {
+  const datasets = shown.flatMap(s => {
+    const points = data.bySeries[s.id] ?? {};
+    const round = (v: number | undefined) => v === undefined ? null : +v.toFixed(s.precision);
+    const color: ChartColor = kindInfo(s.kind).color;
+    const nth = seenKinds[s.kind] = (seenKinds[s.kind] ?? -1) + 1;
+    const label = seriesLabel(t, s, all);
     // A point whose min equals its max (a raw reading, or a bucket with one reading) has no
     // range: drop it from the band so it isn't drawn or listed in the tooltip.
-    const rawMin = series(m, "Min");
-    const rawMax = series(m, "Max");
-    const flat = rawMin.map((v, j) => v == null || rawMax[j] == null || v === rawMax[j]);
-    const min = rawMin.map((v, j) => flat[j] ? null : v);
-    const max = rawMax.map((v, j) => flat[j] ? null : v);
-    const hasBand = min.some(v => v != null) && max.some(v => v != null);
+    const flat = times.map(time => { const p = points[time]; return !p || p.min === p.max; });
+    const min = times.map((time, j) => flat[j] ? null : round(points[time].min));
+    const max = times.map((time, j) => flat[j] ? null : round(points[time].max));
+    const hasBand = min.some(v => v != null);
     return [
       {
-        label: m.chartLabel,
-        borderColor: m.color.border,
-        backgroundColor: m.color.background,
+        label,
+        borderColor: color.border,
+        backgroundColor: color.background,
+        borderDash: nth > 0 ? [6, 4] : undefined,
         fill: false,
         tension: 0.3,
         pointRadius: 0,
-        yAxisID: axisIds[i],
-        data: series(m, "Avg"),
+        yAxisID: axisOf(s),
+        data: times.map(time => round(points[time]?.avg)),
       },
-      ...(hasBand ? bandDatasets(m.chartLabel, m.color, min, max, axisIds[i]) : []),
+      ...(hasBand ? bandDatasets(label, color, min, max, axisOf(s)) : []),
     ];
   });
 
   const scales: Record<string, object> = { x: timeAxis };
-  shown.forEach((m, i) => {
-    scales[axisIds[i]] = {
+  units.slice(0, 2).forEach((unit, i) => {
+    const kinds = shown.filter(s => unitLabel(s) === unit).map(s => kindInfo(s.kind));
+    const same = kinds.every(k => k.kind === kinds[0].kind);
+    scales[i === 0 ? "y" : "y1"] = {
       type: "linear" as const,
       position: i === 0 ? "left" as const : "right" as const,
-      min: m.axisMin,
-      max: m.axisMax,
-      title: { display: true, text: m.tag ? `${m.unit} ${m.tag}` : m.unit || m.chartLabel },
+      min: same ? kinds[0].axisMin : undefined,
+      max: same ? kinds[0].axisMax : undefined,
+      title: { display: unit !== "", text: unit },
       ...(i > 0 ? { grid: { drawOnChartArea: false } } : {}),
     };
   });
@@ -447,5 +558,5 @@ function ChartMetrics({ events, window, metrics }: ChartProperties & { metrics: 
     scales,
   };
 
-  return <Line data={{ labels: chartLabels(events.map(r => r.time), window), datasets }} options={options} />;
+  return <Line data={{ labels: chartLabels(times, window), datasets }} options={options} />;
 }

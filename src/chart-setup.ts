@@ -45,7 +45,12 @@ export const CHART_COLORS: Record<string, ChartColor> = {
   dcPower:       { border: "#eab308", background: "rgba(234,179,8,0.15)" },
   dcCurrent:     { border: "#6366f1", background: "rgba(99,102,241,0.15)" },
   dcVoltage:     { border: "#ec4899", background: "rgba(236,72,153,0.15)" },
+  apparentPower: { border: "#fb7185", background: "rgba(251,113,133,0.15)" },
+  reactivePower: { border: "#c084fc", background: "rgba(192,132,252,0.15)" },
+  powerFactor:   { border: "#0ea5e9", background: "rgba(14,165,233,0.15)" },
+  dewPoint:      { border: "#0d9488", background: "rgba(13,148,136,0.15)" },
   chip:          { border: "#a855f7", background: "rgba(168,85,247,0.15)" },
+  raw:           { border: "#78716c", background: "rgba(120,113,108,0.15)" },
   online:        { border: "#22c55e", background: "rgba(34,197,94,0.25)" },
 };
 

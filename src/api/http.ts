@@ -1,9 +1,8 @@
 import DeviceEvent, { DashboardView, StorageTier } from "./types/device";
 import Login from "./types/login";
-import { SensorEvent } from "./types/ws-event";
 import { CredentialResponse } from '@react-oauth/google';
 import SensorDailyEvent from "./types/sensor-daily";
-import SensorEventStat from "./types/sensor-event-stat";
+import { Series, SeriesChart, parseSeriesChart } from "./types/series";
 import Config from "./types/config";
 import Timer from "./types/timer";
 import Rule from "./types/rule";
@@ -119,14 +118,13 @@ export default class HttpApi {
         return new Login(await response.json());
     }
 
-    public async sensorsMulti(deviceIds: number[]): Promise<Record<number, SensorEvent[]>> {
+    /** Recent values of the devices' series (dashboard sparklines): device id -> chart. */
+    public async sensorsMulti(deviceIds: number[]): Promise<Record<number, SeriesChart>> {
         try {
             const qs = deviceIds.map(id => `ids=${id}`).join('&');
-            const data = await this.get<Record<string, unknown[]>>(`/api/sensors?${qs}`);
-            const result: Record<number, SensorEvent[]> = {};
-            for (const [key, value] of Object.entries(data)) {
-                result[Number(key)] = (value ?? []).map(s => new SensorEvent(s));
-            }
+            const data = await this.get<Record<string, unknown>>(`/api/sensors?${qs}`);
+            const result: Record<number, SeriesChart> = {};
+            for (const [key, value] of Object.entries(data)) result[Number(key)] = parseSeriesChart(value);
             return result;
         } catch (e) {
             console.error((e as Error).message);
@@ -142,10 +140,14 @@ export default class HttpApi {
         return this.get(`/api/devices/${deviceId}/sensors/daily${qs}`);
     }
 
-    public async sensorsConfigurable(deviceId: number, duration: string, scale: string, till?: number): Promise<SensorEventStat[]> {
-        const qs = till !== undefined ? `?till=${till}` : '';
-        const raw = await this.get<unknown[]>(`/api/devices/${deviceId}/sensors/${duration}/${scale}${qs}`);
-        return (raw ?? []).map(s => new SensorEventStat(s));
+    /**
+     * A device's series over `duration` (Go duration, e.g. "86400s") in `scale` steps ("300s", or
+     * "raw"), ending at `till` (unix s; default now). `seriesIds` limits the series (default all).
+     */
+    public async seriesChart(deviceId: number, duration: string, scale: string, till?: number, seriesIds?: number[]): Promise<SeriesChart> {
+        const params = new URLSearchParams({ series: seriesIds ? seriesIds.join(',') : 'all' });
+        if (till !== undefined) params.set('till', String(till));
+        return parseSeriesChart(await this.get(`/api/devices/${deviceId}/sensors/${duration}/${scale}?${params}`));
     }
 
     public async devices(): Promise<DeviceEvent[]> {
@@ -156,8 +158,13 @@ export default class HttpApi {
         return parsed as unknown as DeviceEvent[];
     }
 
-    public device(deviceId: number): Promise<DeviceEvent> {
-        return this.get(`/api/devices/${deviceId}`);
+    public async device(deviceId: number): Promise<DeviceEvent> {
+        return new DeviceEvent(await this.get(`/api/devices/${deviceId}`));
+    }
+
+    /** Sets a series' label (null/"" = derived) and hidden flag. */
+    public updateSeries(deviceId: number, seriesId: number, data: { label: string | null; hidden: boolean }): Promise<Series> {
+        return this.sendJson('PUT', `/api/devices/${deviceId}/series/${seriesId}`, data);
     }
 
     public async createDevice(data: { name: string; topic: string; enabled: boolean; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {

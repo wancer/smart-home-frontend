@@ -9,6 +9,7 @@ import Timer from "./types/timer";
 import Rule from "./types/rule";
 import { IrGroup, IrReceivedCode, IrRule, IrRuleInput, IrSignal, IrSignalInput } from "./types/ir";
 import { DeviceNotifications, NotificationRule, NotificationRuleInput, parseDeviceNotifications, parseNotificationRule } from "./types/notification";
+import { MqCalibrationMode, MqConfig, MqSettings } from "./types/mq";
 import { authSession } from "./auth";
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -250,6 +251,21 @@ export default class HttpApi {
     }
 
     /** Resolves with the HTTP status (200 or 409); throws on other errors. */
+    /** MQ gas sensor setup, live reading and calibration (asks the device for fresh telemetry first). */
+    public getMq(deviceId: number): Promise<MqConfig> {
+        return this.get(`/api/devices/${deviceId}/mq`);
+    }
+
+    /** Saves the hardware settings (keeps the calibration). Throws HttpError 400 with the reason. */
+    public setMq(deviceId: number, settings: MqSettings): Promise<MqConfig> {
+        return this.sendJson('PUT', `/api/devices/${deviceId}/mq`, settings);
+    }
+
+    /** Sets R0 in the backend. Throws HttpError: 400 not enabled, 409 no recent reading. */
+    public calibrateMq(deviceId: number, mode: MqCalibrationMode, value: number = 0): Promise<MqConfig> {
+        return this.sendJson('POST', `/api/devices/${deviceId}/mq/calibrate`, { mode, value });
+    }
+
     public upgradeFirmware(deviceId: number): Promise<number> {
         return this.call('POST', `/api/devices/${deviceId}/firmware/upgrade`, undefined, async r => r.status, [409]);
     }

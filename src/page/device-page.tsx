@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
-import { Button, ButtonGroup, Col } from "react-bootstrap";
+import { Button, ButtonGroup, Col, Table } from "react-bootstrap";
 import DeviceConfigPanel from "../element/device-config-panel.tsx";
 import { Line } from "react-chartjs-2";
 
@@ -258,6 +258,7 @@ export function DevicePage({ api, devices, latestSensorEvent }: DevicePageProper
           <DeviceConfigPanel
             api={api}
             device={device}
+            devices={devices}
             chipChartOpen={chipChartOpen}
             onToggleChipChart={() => setChipChartOpen(o => !o)}
           />
@@ -285,7 +286,44 @@ export function DevicePage({ api, devices, latestSensorEvent }: DevicePageProper
           </div>
         </>
       ) }
+
+      <RawValuesPanel device={device} />
     </>
+  );
+}
+
+// RawValuesPanel lists every numeric field of the last telemetry, grouped by sensor, including
+// the ones no metric uses (TCS34725 Red/Green/Blue/Clear, a second sensor's duplicate value, ...).
+function RawValuesPanel({ device }: { device: DeviceEvent }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const raw = device.state.raw;
+  if (!raw || Object.keys(raw).length === 0) return null;
+  const sensors = Object.keys(raw).sort();
+  return (
+    <div className="row mt-3">
+      <div>
+        <Button variant="link" size="sm" className="px-0" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+          <i className={"fa fa-chevron-" + (open ? "down" : "right") + " me-1"} />
+          {t("devicePage.rawValues")}
+        </Button>
+      </div>
+      {open && (
+        <div style={{ maxWidth: 480 }}>
+          <Table size="sm" className="font-monospace">
+            <tbody>
+              {sensors.flatMap(sensor => Object.keys(raw[sensor]).sort().map((field, i) => (
+                <tr key={sensor + "." + field}>
+                  <td className="text-muted">{i === 0 ? sensor : ""}</td>
+                  <td>{field}</td>
+                  <td className="text-end">{raw[sensor][field]}</td>
+                </tr>
+              )))}
+            </tbody>
+          </Table>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -398,7 +436,7 @@ function ChartMetrics({ events, window, metrics }: ChartProperties & { metrics: 
       position: i === 0 ? "left" as const : "right" as const,
       min: m.axisMin,
       max: m.axisMax,
-      title: { display: true, text: m.tag ? `${m.unit} ${m.tag}` : m.unit },
+      title: { display: true, text: m.tag ? `${m.unit} ${m.tag}` : m.unit || m.chartLabel },
       ...(i > 0 ? { grid: { drawOnChartArea: false } } : {}),
     };
   });

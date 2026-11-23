@@ -7,11 +7,14 @@ import Timer from "../api/types/timer";
 import Rule from "../api/types/rule";
 import timezones from '../page/timezones';
 import NotificationRules from "./notification-rules";
+import MqCalibration from "./mq-calibration";
 import { formatElapsed } from "../format";
 
 type Props = {
   api: HttpApi;
   device: DeviceEvent;
+  /** All devices: CO₂ sensors are offered as references for the MQ gas sensor calibration. */
+  devices?: DeviceEvent[];
   /** Chip temperature chart toggle (shown only for devices reporting the ESP32 temperature). */
   chipChartOpen?: boolean;
   onToggleChipChart?: () => void;
@@ -51,7 +54,7 @@ function useSectionLoad(openSection: Section, section: Exclude<Section, null>, l
   return loading;
 }
 
-export default function DeviceConfigPanel({ api, device, chipChartOpen = false, onToggleChipChart }: Props) {
+export default function DeviceConfigPanel({ api, device, devices = [], chipChartOpen = false, onToggleChipChart }: Props) {
   const { t } = useTranslation();
   const [inProgress, setInProgress] = useState(false);
   const [openSection, setOpenSection] = useState<Section>(null);
@@ -286,13 +289,16 @@ export default function DeviceConfigPanel({ api, device, chipChartOpen = false, 
     notifications: t('notifications.title'),
   };
 
+  const hasEnergyCalibration = device.isEnergySensor() || device.profile.features.energy;
+  // an MQ gas sensor, or an analog input it can be set up on
+  const hasMq = device.profile.features.mq || device.profile.features.analog;
   const menuItems: { section: Exclude<Section, null>; icon: string }[] = [
     ...(device.supportsToggle ? [{ section: "power" as const, icon: "fa-power-off" }] : []),
     { section: "timing", icon: "fa-clock" },
     ...(!templateKnown || device.profile.features.statusLed || device.profile.features.light
       ? [{ section: "led" as const, icon: "fa-lightbulb" }] : []),
-    // AC energy-meter calibration (energy plugs, and multi-sensors with an ENERGY meter)
-    ...(device.isEnergySensor() || device.profile.features.energy ? [{ section: "calibration" as const, icon: "fa-gauge" }] : []),
+    // AC energy-meter calibration (energy plugs, and multi-sensors with an ENERGY meter) and/or the MQ gas sensor
+    ...(hasEnergyCalibration || hasMq ? [{ section: "calibration" as const, icon: "fa-gauge" }] : []),
     { section: "hardware", icon: "fa-microchip" },
     { section: "timers", icon: "fa-stopwatch" },
     { section: "rules", icon: "fa-code" },
@@ -526,6 +532,9 @@ export default function DeviceConfigPanel({ api, device, chipChartOpen = false, 
           )}
           {openSection === "calibration" && (
             <>
+              {hasEnergyCalibration && (
+              <>
+              {hasMq && <h6>{t('configPanel.energyHeading')}</h6>}
               <Form.Group as={Row} className="mb-3 align-items-center" controlId="cfgVoltage">
                 <Form.Label column sm="3">{t('configPanel.voltage')}</Form.Label>
                 <Col sm="7">
@@ -544,6 +553,10 @@ export default function DeviceConfigPanel({ api, device, chipChartOpen = false, 
                   <SaveBtn disabled={inProgress} onClick={() => run(() => api.control(device.id, "power", powerState.toString()))}/>
                 </Col>
               </Form.Group>
+              </>
+              )}
+              {hasEnergyCalibration && hasMq && <hr/>}
+              {hasMq && <MqCalibration api={api} device={device} devices={devices}/>}
             </>
           )}
           {openSection === "timers" && (

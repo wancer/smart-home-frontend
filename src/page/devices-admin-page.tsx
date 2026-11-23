@@ -99,7 +99,6 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
     setWiping(true);
     try {
       await api.wipeSensorData(wipeTarget.id);
-      // Wipe clears aggregates and daily only; archived is untouched.
       const target = wipeTarget;
       if (target.sensorHistory) {
         const updated = { ...devices } as unknown as Record<number, DeviceEvent>;
@@ -201,7 +200,6 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
                   <>
                     <div>{t('devicesAdmin.history_aggregates')}: {device.sensorHistory.aggregates.toLocaleString()}</div>
                     <div>{t('devicesAdmin.history_daily')}: {device.sensorHistory.daily.toLocaleString()}</div>
-                    <div>{t('devicesAdmin.history_archived')}: {device.sensorHistory.archived.toLocaleString()}</div>
                     <div className="text-muted">
                       {t('devicesAdmin.history_oldest')}: {device.sensorHistory.oldest != null
                         ? new Date(device.sensorHistory.oldest * 1000).toLocaleDateString()
@@ -243,7 +241,6 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
         </Modal.Header>
         <Modal.Body>
           {t('devicesAdmin.wipeConfirm', { name: wipeTarget?.name })}
-          <div className="text-muted small mt-2">{t('devicesAdmin.wipeNote')}</div>
         </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={() => setWipeTarget(null)}>{t('devicesAdmin.cancel')}</Button>

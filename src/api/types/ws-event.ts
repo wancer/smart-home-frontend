@@ -1,4 +1,5 @@
 import { MetricValues, readMetrics } from "../../metrics";
+import type { RawValues } from "./device";
 
 export class SensorEvent implements MetricValues {
     public deviceId: number;
@@ -13,12 +14,15 @@ export class SensorEvent implements MetricValues {
     public humidity!: number | null;
     public co2!: number | null;
     public pressure!: number | null;
-    public gas!: number | null;
+    public gasRatio!: number | null;
+    public illuminance!: number | null;
+    public colorTemp!: number | null;
     public dcPower!: number | null;
     public dcCurrent!: number | null;
     public dcVoltage!: number | null;
 
     public chipTemperature: number | null;
+    public raw: RawValues | null;
 
     constructor(decoded: any) {
         this.deviceId = decoded.deviceId;
@@ -26,6 +30,7 @@ export class SensorEvent implements MetricValues {
         this.deviceTime = decoded.deviceTime;
         Object.assign(this, readMetrics(decoded));
         this.chipTemperature = decoded.chipTemperature ?? null;
+        this.raw = decoded.raw ?? null;
     }
 }
 

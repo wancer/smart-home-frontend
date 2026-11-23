@@ -1,5 +1,8 @@
 import { MetricKey, MetricValues, readMetrics } from "../../metrics";
 
+/** Every numeric sensor field as reported: sensor (BH1750, TCS34725, ...) -> field -> value. */
+export type RawValues = Record<string, Record<string, number>>;
+
 class DeviceState implements MetricValues {
     public on: boolean|null;
     public last: number;
@@ -13,12 +16,16 @@ class DeviceState implements MetricValues {
     public humidity!: number | null;
     public co2!: number | null;
     public pressure!: number | null;
-    public gas!: number | null;
+    public gasRatio!: number | null;
+    public illuminance!: number | null;
+    public colorTemp!: number | null;
     public dcPower!: number | null;
     public dcCurrent!: number | null;
     public dcVoltage!: number | null;
 
     public chipTemperature: number | null;
+    /** Live only; null while offline. */
+    public raw: RawValues | null;
 
     constructor(decoded: any) {
         this.on = decoded.on;
@@ -26,13 +33,13 @@ class DeviceState implements MetricValues {
         this.deviceTime = "";
         Object.assign(this, readMetrics(decoded));
         this.chipTemperature = decoded.chipTemperature ?? null;
+        this.raw = decoded.raw ?? null;
     }
 }
 
 export type SensorHistory = {
     aggregates: number;
     daily: number;
-    archived: number;
     oldest: number | null;
 };
 
@@ -66,6 +73,10 @@ export type DeviceFeatures = {
     ir: boolean;
     /** Energy meter: calibration. */
     energy: boolean;
+    /** MQ-xxx gas sensor enabled on an analog input: calibration. */
+    mq: boolean;
+    /** Reports ANALOG values: an MQ gas sensor can be set up. */
+    analog: boolean;
     /** Reports the ESP32 internal temperature (SetOption146 1): stored for 24 h and charted. */
     chipTemp: boolean;
 };
@@ -93,7 +104,7 @@ const emptyProfile: DeviceProfile = {
     firmwareSdk: null,
     sensors: [],
     profiledAt: null,
-    features: { relays: 0, statusLed: false, light: null, ir: false, energy: false, chipTemp: false },
+    features: { relays: 0, statusLed: false, light: null, ir: false, energy: false, chipTemp: false, mq: false, analog: false },
 };
 
 export default class DeviceEvent {

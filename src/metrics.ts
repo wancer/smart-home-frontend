@@ -6,13 +6,16 @@ import { CHART_COLORS, ChartColor } from "./chart-setup";
  * sensor events, and with an Avg/Min/Max suffix in chart points. null = not reported.
  *
  * voltage/current/power are AC energy-meter values; dcVoltage/dcCurrent/dcPower come from an
- * INA219 and are kept apart everywhere (own tiles, own charts). gas is an MQ-xxx sensor (MQ-135, ...)
- * on the ADC, in ppm as calibrated in Tasmota.
+ * INA219 and are kept apart everywhere (own tiles, own charts). gasRatio is an MQ-xxx gas sensor (MQ-135, ...):
+ * the overall gas level vs. the calibration air (1.0 = baseline, higher = more gas), unitless. It
+ * reacts to many gases and can't tell them apart, so it is never shown as CO₂. illuminance comes from a
+ * light meter (BH1750) or else a colour sensor (TCS34725), colorTemp from the colour sensor.
  */
 export type MetricKey =
   | "power" | "current" | "voltage"
   | "temperature" | "humidity" | "co2"
-  | "pressure" | "gas"
+  | "pressure" | "gasRatio"
+  | "illuminance" | "colorTemp"
   | "dcPower" | "dcCurrent" | "dcVoltage";
 
 export type MetricValues = Record<MetricKey, number | null>;
@@ -41,7 +44,9 @@ export const METRICS: Metric[] = [
   { key: "humidity",    unit: "%",   color: CHART_COLORS.humidity,    chartLabel: "H₂O %", axisMin: 0, axisMax: 100 },
   { key: "co2",         unit: "ppm", color: CHART_COLORS.co2,         chartLabel: "CO₂ ppm", axisMin: 400 },
   { key: "pressure",    unit: "hPa", precision: 1, color: CHART_COLORS.pressure, chartLabel: "hPa" },
-  { key: "gas",         unit: "ppm", tag: "MQ", precision: 2, color: CHART_COLORS.gas, chartLabel: "ppm MQ", axisMin: 0 },
+  { key: "gasRatio",    unit: "", precision: 2, color: CHART_COLORS.gasRatio, chartLabel: "ratio", axisMin: 0 },
+  { key: "illuminance", unit: "lx", precision: 0, color: CHART_COLORS.illuminance, chartLabel: "lx", axisMin: 0 },
+  { key: "colorTemp",   unit: "K",  precision: 0, color: CHART_COLORS.colorTemp,   chartLabel: "K" },
   { key: "dcPower",     unit: "W", tag: "DC", precision: 2, color: CHART_COLORS.dcPower,   chartLabel: "W DC", axisMin: 0 },
   { key: "dcCurrent",   unit: "A", tag: "DC", precision: 3, color: CHART_COLORS.dcCurrent, chartLabel: "A DC" },
   { key: "dcVoltage",   unit: "V", tag: "DC", precision: 2, color: CHART_COLORS.dcVoltage, chartLabel: "V DC" },
@@ -70,7 +75,7 @@ export function reportedMetrics(values: MetricValues): Metric[] {
 
 // Which value the dashboard sparkline follows: the first one the device reports.
 const SPARKLINE_ORDER: MetricKey[] = [
-  "power", "co2", "temperature", "dcPower", "pressure", "gas", "humidity", "dcCurrent", "dcVoltage", "current", "voltage",
+  "power", "co2", "temperature", "dcPower", "pressure", "gasRatio", "illuminance", "humidity", "colorTemp", "dcCurrent", "dcVoltage", "current", "voltage",
 ];
 
 export function sparklineMetric(values: MetricValues): Metric | null {
@@ -99,7 +104,8 @@ export const CHART_GROUPS: ChartGroup[] = [
   { id: "co2",      labelKey: "devicePage.chart_co2",      metrics: ["co2"] },
   { id: "th",       labelKey: "devicePage.chart_th",       metrics: ["temperature", "humidity"] },
   { id: "pressure", labelKey: "devicePage.chart_pressure", metrics: ["pressure"] },
-  { id: "gas",      labelKey: "devicePage.chart_gas",      metrics: ["gas"] },
+  { id: "gasRatio", labelKey: "devicePage.chart_gasRatio", metrics: ["gasRatio"] },
+  { id: "light",    labelKey: "devicePage.chart_light",    metrics: ["illuminance", "colorTemp"] },
   { id: "dcPower",  labelKey: "devicePage.chart_dcPower",  metrics: ["dcPower"] },
   { id: "dcVI",     labelKey: "devicePage.chart_dcVI",     metrics: ["dcVoltage", "dcCurrent"] },
 ];

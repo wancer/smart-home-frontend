@@ -53,6 +53,7 @@ export function AuthorizedUserApp({api}: AuthorizedUserAppProperties ) {
         device.state.last = exact.time;
         device.state.deviceTime = exact.deviceTime;
         device.state.chipTemperature = exact.chipTemperature;
+        device.state.raw = exact.raw;
 
         setLatestSensorEvent(exact);
 

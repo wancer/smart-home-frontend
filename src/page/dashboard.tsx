@@ -92,7 +92,7 @@ function ViewSettingsModal({ device, history, api, onClose, onSaved }: ViewSetti
             checked={values === null} onChange={() => setValues(values === null ? offered.filter(m => device.state[m.key] != null).map(m => m.key) : null)} />
           {offered.map(m => (
             <Form.Check key={m.key} id={`dash-${device.id}-${m.key}`} className="ms-3"
-              label={`${metricLabel(t, m)} (${m.unit})`}
+              label={m.unit ? `${metricLabel(t, m)} (${m.unit})` : metricLabel(t, m)}
               disabled={values === null}
               checked={values === null ? device.state[m.key] != null : values.includes(m.key)}
               onChange={() => toggleValue(m.key)} />

@@ -25,8 +25,6 @@ export interface NotificationRuleInput {
 export interface NotificationRule extends NotificationRuleInput {
     id: number;
     active: boolean;
-    /** Legacy metric (a kind) of a rule made before series whose series wasn't found (rule disabled); "" otherwise. */
-    metric: string;
 }
 
 export interface DeviceNotifications {
@@ -44,7 +42,6 @@ export function parseNotificationRule(raw: RawRule): NotificationRule {
         id: raw.id,
         kind: raw.kind,
         seriesId: raw.seriesId ?? null,
-        metric: raw.metric ?? "",
         threshold: raw.threshold ?? 0,
         duration: raw.duration ?? 0,
         notifyRecovery: raw.notifyRecovery ?? false,

@@ -17,7 +17,7 @@ import {
 } from "../api/types/notification";
 import { useToasts } from "./use-toasts";
 import { Series } from "../api/types/series";
-import { kindName, seriesLabel, unitLabel } from "../kinds";
+import { seriesLabel, unitLabel } from "../kinds";
 
 type Props = { api: HttpApi; device: DeviceEvent };
 
@@ -32,11 +32,10 @@ function describeError(e: unknown, fallback: string): string {
   return fallback;
 }
 
-/** The watched series' name; a legacy rule without one shows its old metric (a kind). */
-function ruleSeriesName(t: TFunction, r: NotificationRuleInput & { metric?: string }, series: Series[]): string {
+/** The watched series' name. */
+function ruleSeriesName(t: TFunction, r: NotificationRuleInput, series: Series[]): string {
   const s = series.find(x => x.id === r.seriesId);
-  if (s) return seriesLabel(t, s, series);
-  return r.metric ? `${kindName(t, r.metric)} (${t("notifications.noSeries")})` : t("notifications.noSeries");
+  return s ? seriesLabel(t, s, series) : t("notifications.noSeries");
 }
 
 function withUnit(s: Series | undefined, value: number): string {
@@ -45,7 +44,7 @@ function withUnit(s: Series | undefined, value: number): string {
   return unit === "%" || unit === "°C" ? `${value}${unit}` : `${value} ${unit}`;
 }
 
-function summarizeRule(t: TFunction, r: NotificationRuleInput & { metric?: string }, series: Series[]): string {
+function summarizeRule(t: TFunction, r: NotificationRuleInput, series: Series[]): string {
   const timed = r.duration > 0;
   const d = timed ? formatDuration(t, r.duration) : "";
   switch (r.kind) {
@@ -380,7 +379,7 @@ function RuleEditor({ api, deviceId, rule, series, onClose, onSaved }: EditorPro
                 isInvalid={!picked}
                 onChange={e => patch({ seriesId: e.target.value })}
               >
-                {!picked && <option value="">{rule?.metric ? ruleSeriesName(t, rule, series) : t("notifications.pickMetric")}</option>}
+                {!picked && <option value="">{t("notifications.pickMetric")}</option>}
                 {options.map(s => <option key={s.id} value={String(s.id)}>{seriesLabel(t, s, series)}</option>)}
               </Form.Select>
             </Form.Group>

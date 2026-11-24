@@ -289,19 +289,24 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
     notifications: t('notifications.title'),
   };
 
-  const hasEnergyCalibration = device.isEnergySensor() || device.profile.features.energy;
+  // ESPHome: configured in its YAML, nothing is sent to it; only what the backend does on its own
+  // (offline timeout, uptime, chip temperature, MQ calibration, notifications) is shown
+  const tasmota = device.isTasmota();
+  const hasEnergyCalibration = tasmota && (device.isEnergySensor() || device.profile.features.energy);
   // an MQ gas sensor, or an analog input it can be set up on
   const hasMq = device.profile.features.mq || device.profile.features.analog;
   const menuItems: { section: Exclude<Section, null>; icon: string }[] = [
-    ...(device.supportsToggle ? [{ section: "power" as const, icon: "fa-power-off" }] : []),
+    ...(tasmota && device.supportsToggle ? [{ section: "power" as const, icon: "fa-power-off" }] : []),
     { section: "timing", icon: "fa-clock" },
-    ...(!templateKnown || device.profile.features.statusLed || device.profile.features.light
+    ...(tasmota && (!templateKnown || device.profile.features.statusLed || device.profile.features.light)
       ? [{ section: "led" as const, icon: "fa-lightbulb" }] : []),
     // AC energy-meter calibration (energy plugs, and multi-sensors with an ENERGY meter) and/or the MQ gas sensor
     ...(hasEnergyCalibration || hasMq ? [{ section: "calibration" as const, icon: "fa-gauge" }] : []),
     { section: "hardware", icon: "fa-microchip" },
-    { section: "timers", icon: "fa-stopwatch" },
-    { section: "rules", icon: "fa-code" },
+    ...(tasmota ? [
+      { section: "timers" as const, icon: "fa-stopwatch" },
+      { section: "rules" as const, icon: "fa-code" },
+    ] : []),
     { section: "notifications", icon: "fa-bell" },
   ];
   // live value from WebSocket telemetry, falling back to the snapshot fetched when the popup opened
@@ -373,6 +378,8 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                 </div>
               ) : (
               <>
+              {!tasmota && <div className="text-muted small mb-3">{t('configPanel.configuredOnDevice')}</div>}
+              {tasmota && <>
               {deviceTime && (
                 <div className="mb-3 font-monospace text-center" style={{ fontSize: "2rem" }}>
                   {deviceTime}
@@ -398,13 +405,14 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                   <SaveBtn disabled={inProgress} onClick={() => run(() => api.control(device.id, "tele-period", sensorsFreq.toString()))}/>
                 </Col>
               </Form.Group>
+              </>}
               {offlineTimeout != null && (
                 <Form.Group as={Row} className="mb-3" controlId="cfgOfflineTimeout">
                   <Form.Label column sm="3">{t('configPanel.offlineTimeout')}</Form.Label>
                   <Col sm="9" className="d-flex align-items-center">
                     {formatElapsed(offlineTimeout)}
                     <span className="text-muted small ms-2">
-                      ({device.offlineTimeout > 0 ? t('configPanel.offlineTimeoutFixed') : t('configPanel.offlineTimeoutAuto')})
+                      ({device.offlineTimeout > 0 ? t('configPanel.offlineTimeoutFixed') : t(tasmota ? 'configPanel.offlineTimeoutAuto' : 'configPanel.offlineTimeoutAutoObserved')})
                     </span>
                   </Col>
                 </Form.Group>
@@ -745,6 +753,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                 </div>
               ) : (
               <Form>
+                {!tasmota && <div className="text-muted small mb-3">{t('configPanel.configuredOnDevice')}</div>}
                 {templateName && (
                   <Form.Group as={Row} className="mb-3" controlId="cfgTemplate">
                     <Form.Label column sm="3">{t('configPanel.template')}</Form.Label>
@@ -775,6 +784,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                     </Col>
                   </Form.Group>
                 )}
+                {(tasmota || firmwareVersion) && (
                 <Form.Group as={Row} className="mb-3" controlId="cfgFwVersion">
                   <Form.Label column sm="3">{t('configPanel.version')}</Form.Label>
                   <Col sm="9" className="d-flex align-items-center">
@@ -787,6 +797,8 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                     )}
                   </Col>
                 </Form.Group>
+                )}
+                {tasmota && <>
                 {updateAvailable && (
                   <Form.Group as={Row} className="mb-3">
                     <Col sm={{ span: 9, offset: 3 }}>
@@ -826,6 +838,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                     )}
                   </Col>
                 </Form.Group>
+                </>}
               </Form>
               )}
             </>

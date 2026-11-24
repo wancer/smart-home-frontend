@@ -95,9 +95,13 @@
     "col_offlineTimeout": "Офлайн через",
     "auto": "авто",
     "form_offlineTimeout": "Тайм-аут офлайну, секунд",
-    "form_offlineTimeoutHelp": "Скільки часу без телеметрії, перш ніж пристрій вважатиметься офлайн. 0 = авто: два пропущені TelePeriod + 30 с, щонайменше 1 хвилина. LWT \"Offline\" позначає офлайн одразу.",
+    "form_offlineTimeoutHelp": "Скільки часу без телеметрії, перш ніж пристрій вважатиметься офлайн. 0 = авто: два пропущені TelePeriod (ESPHome: інтервали телеметрії, як спостерігаються) + 30 с, щонайменше 1 хвилина. LWT \"Offline\" позначає офлайн одразу.",
     "col_storage": "Зберігання",
-    "form_storage": "Зберігання даних сенсорів"
+    "form_storage": "Зберігання даних сенсорів",
+    "form_platform": "Прошивка",
+    "form_platformHelp": "Пристрої ESPHome налаштовуються в їхньому YAML: бекенд лише читає tele/<topic>/SENSOR, STATE і LWT і ніколи не надсилає їм команд.",
+    "platform_tasmota": "Tasmota",
+    "platform_esphome": "ESPHome"
   },
   "configPanel": {
     "template": "Шаблон",
@@ -232,7 +236,9 @@
     "loadAvg": "Навантаження",
     "offlineTimeout": "Офлайн через",
     "offlineTimeoutAuto": "авто, з TelePeriod",
-    "offlineTimeoutFixed": "задано в налаштуваннях пристроїв"
+    "offlineTimeoutAutoObserved": "авто, з інтервалу телеметрії",
+    "offlineTimeoutFixed": "задано в налаштуваннях пристроїв",
+    "configuredOnDevice": "Налаштовується на самому пристрої (ESPHome YAML)."
   },
   "ir": {
     "title": "Сигнали",

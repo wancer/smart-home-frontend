@@ -87,11 +87,15 @@ const emptyProfile: DeviceProfile = {
     features: { relays: 0, statusLed: false, light: null, ir: false, energy: false, chipTemp: false, mq: false, analog: false },
 };
 
+export type Platform = 'tasmota' | 'esphome';
+
 export default class DeviceEvent {
     public id: number;
     public name: string;
     public topic: string;
     public enabled: boolean;
+    /** Firmware: `tasmota` (polled and configured from here) or `esphome` (configured in its YAML, never sent commands). */
+    public platform: Platform;
     public state: DeviceState;
     /** Detected from the profile: energy, co2, t-h, multi, ir or other. */
     public sensorType: string;
@@ -111,6 +115,7 @@ export default class DeviceEvent {
         this.name = decoded.name;
         this.topic = decoded.topic ?? '';
         this.enabled = decoded.enabled ?? true;
+        this.platform = decoded.platform === 'esphome' ? 'esphome' : 'tasmota';
         this.state = new DeviceState(decoded.state)
         this.sensorType = decoded.sensorType;
         this.supportsToggle = decoded.supportsToggle;
@@ -162,6 +167,11 @@ export default class DeviceEvent {
 
     public isMultiSensor(): boolean {
         return this.sensorType === 'multi';
+    }
+
+    /** Takes Tasmota commands (control, LED, timers, rules, profile refresh, firmware upgrade). */
+    public isTasmota(): boolean {
+        return this.platform === 'tasmota';
     }
 
     public isIrRemote(): boolean {

@@ -1,4 +1,4 @@
-import DeviceEvent, { DashboardView, StorageTier } from "./types/device";
+import DeviceEvent, { DashboardView, Platform, StorageTier } from "./types/device";
 import Login from "./types/login";
 import { CredentialResponse } from '@react-oauth/google';
 import SensorDailyEvent from "./types/sensor-daily";
@@ -167,11 +167,11 @@ export default class HttpApi {
         return this.sendJson('PUT', `/api/devices/${deviceId}/series/${seriesId}`, data);
     }
 
-    public async createDevice(data: { name: string; topic: string; enabled: boolean; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
+    public async createDevice(data: { name: string; topic: string; enabled: boolean; platform: Platform; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
         return new DeviceEvent(await this.sendJson('POST', '/api/devices', data));
     }
 
-    public async updateDevice(deviceId: number, data: { name: string; topic: string; enabled: boolean; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
+    public async updateDevice(deviceId: number, data: { name: string; topic: string; enabled: boolean; platform: Platform; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
         return new DeviceEvent(await this.sendJson('PUT', `/api/devices/${deviceId}`, data));
     }
 

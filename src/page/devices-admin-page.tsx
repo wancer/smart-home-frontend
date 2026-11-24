@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Table, Modal, Form, Badge } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
-import DeviceEvent, { StorageTier } from "../api/types/device";
+import DeviceEvent, { Platform, StorageTier } from "../api/types/device";
 import HttpApi, { HttpError } from "../api/http";
 import StorageTiersEditor, { DEFAULT_STORAGE_TIERS, formatTiers, validateTiers } from "../element/storage-tiers-editor";
 
@@ -15,6 +15,7 @@ type DeviceFormData = {
   name: string;
   topic: string;
   enabled: boolean;
+  platform: Platform;
   offlineTimeout: number;
   storageTiers: StorageTier[];
 };
@@ -23,6 +24,7 @@ const emptyForm: DeviceFormData = {
   name: "",
   topic: "",
   enabled: true,
+  platform: "tasmota",
   offlineTimeout: 0,
   storageTiers: DEFAULT_STORAGE_TIERS,
 };
@@ -51,6 +53,7 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
       name: device.name,
       topic: device.topic,
       enabled: device.enabled,
+      platform: device.platform,
       offlineTimeout: device.offlineTimeout,
       storageTiers: device.storageTiers,
     });
@@ -82,8 +85,13 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
         updated[editingId].name = updated_device.name;
         updated[editingId].topic = updated_device.topic;
         updated[editingId].enabled = updated_device.enabled;
+        updated[editingId].platform = updated_device.platform;
         updated[editingId].offlineTimeout = updated_device.offlineTimeout;
         updated[editingId].storageTiers = updated_device.storageTiers;
+        // a platform change resets the profile (template, chip, firmware) and may change the type
+        updated[editingId].profile = updated_device.profile;
+        updated[editingId].sensorType = updated_device.sensorType;
+        updated[editingId].supportsToggle = updated_device.supportsToggle;
         onDevicesChange(updated);
       }
       setShowModal(false);
@@ -179,7 +187,10 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
             <tr key={device.id}>
               <td>{device.id}</td>
               <td>{device.name}</td>
-              <td><code>{device.topic}</code></td>
+              <td>
+                <code>{device.topic}</code>
+                {!device.isTasmota() && <div><Badge bg="info">{t('devicesAdmin.platform_' + device.platform)}</Badge></div>}
+              </td>
               <td>
                 {t('devicesAdmin.type_' + device.sensorType, { defaultValue: device.sensorType })}
                 {device.profile.sensors.length > 0 && (
@@ -211,10 +222,12 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
                 )}
               </td>
               <td>
-                <Button variant="outline-secondary" size="sm" className="me-2" onClick={() => handleRefresh(device)}
-                  disabled={refreshingId === device.id} title={t('devicesAdmin.refreshProfile')}>
-                  <i className={"fa-solid fa-rotate" + (refreshingId === device.id ? " fa-spin" : "")}></i>
-                </Button>
+                {device.isTasmota() && (
+                  <Button variant="outline-secondary" size="sm" className="me-2" onClick={() => handleRefresh(device)}
+                    disabled={refreshingId === device.id} title={t('devicesAdmin.refreshProfile')}>
+                    <i className={"fa-solid fa-rotate" + (refreshingId === device.id ? " fa-spin" : "")}></i>
+                  </Button>
+                )}
                 <Button variant="outline-secondary" size="sm" className="me-2" onClick={() => openEdit(device)}>
                   <i className="fa-solid fa-pen"></i>
                 </Button>
@@ -274,6 +287,19 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
               />
               <Form.Text className="text-muted">
                 {t('devicesAdmin.form_topicHelp')}
+              </Form.Text>
+            </Form.Group>
+            <Form.Group className="mb-3" controlId="devicePlatform">
+              <Form.Label>{t('devicesAdmin.form_platform')}</Form.Label>
+              <Form.Select
+                value={form.platform}
+                onChange={(e) => setForm({ ...form, platform: e.target.value as Platform })}
+              >
+                <option value="tasmota">{t('devicesAdmin.platform_tasmota')}</option>
+                <option value="esphome">{t('devicesAdmin.platform_esphome')}</option>
+              </Form.Select>
+              <Form.Text className="text-muted">
+                {t('devicesAdmin.form_platformHelp')}
               </Form.Text>
             </Form.Group>
             <div className="text-muted small mb-3">{t('devicesAdmin.form_detectedHelp')}</div>

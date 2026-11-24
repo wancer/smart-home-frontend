@@ -95,9 +95,13 @@
     "col_offlineTimeout": "Offline after",
     "auto": "auto",
     "form_offlineTimeout": "Offline timeout, seconds",
-    "form_offlineTimeoutHelp": "How long without telemetry before the device is marked offline. 0 = auto: two missed TelePeriods + 30 s, at least 1 minute. An LWT \"Offline\" marks it offline right away.",
+    "form_offlineTimeoutHelp": "How long without telemetry before the device is marked offline. 0 = auto: two missed TelePeriods (ESPHome: telemetry intervals, as observed) + 30 s, at least 1 minute. An LWT \"Offline\" marks it offline right away.",
     "col_storage": "Storage",
-    "form_storage": "Sensor data storage"
+    "form_storage": "Sensor data storage",
+    "form_platform": "Firmware",
+    "form_platformHelp": "ESPHome devices are configured in their YAML: the backend only reads tele/<topic>/SENSOR, STATE and LWT and never sends them commands.",
+    "platform_tasmota": "Tasmota",
+    "platform_esphome": "ESPHome"
   },
   "configPanel": {
     "template": "Template",
@@ -232,7 +236,9 @@
     "loadAvg": "Load avg",
     "offlineTimeout": "Offline after",
     "offlineTimeoutAuto": "auto, from TelePeriod",
-    "offlineTimeoutFixed": "set in device settings"
+    "offlineTimeoutAutoObserved": "auto, from the telemetry interval",
+    "offlineTimeoutFixed": "set in device settings",
+    "configuredOnDevice": "Configured on the device (ESPHome YAML)."
   },
   "ir": {
     "title": "Signals",

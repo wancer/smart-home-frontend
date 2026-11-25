@@ -17,6 +17,18 @@ export default function PowerIcon({device}: {device: DeviceEvent}) {
         return <i className="fa fa-warning text-warning" title={"Last seen: " + lastSeen }></i>
     }
 
+    // several relays (power strip): one icon per relay, each in its own state
+    if (device.isMultiRelay()) {
+        return (
+            <span className="d-inline-flex gap-1">
+                {device.state.relays!.map((on, i) => (
+                    <i key={i} className={"fa fa-power-off " + (on === null ? "text-secondary" : on ? "text-success" : "text-danger")}
+                        title={`${i + 1}: ${on === null ? "?" : on ? "ON" : "OFF"}`}></i>
+                ))}
+            </span>
+        );
+    }
+
     const color = device.supportsToggle ? (device.state.on ? "text-success" : "text-danger") : 'text-success';
 
     if (device.isEnergySensor()) {
@@ -35,8 +47,16 @@ export default function PowerIcon({device}: {device: DeviceEvent}) {
         return <i className={"fa fa-layer-group " + color}></i>
     }
 
+    if (device.isLight()) {
+        return <i className={"fa fa-lightbulb " + color}></i>
+    }
+
     if (device.isIrRemote()) {
         return <i className={"fa fa-tower-broadcast " + color}></i> 
+    }
+
+    if (device.profile.features.relays > 0) {
+        return <i className={"fa fa-power-off " + color}></i>
     }
 
     return <i className={"fa fa-circle-question " + color}></i> 

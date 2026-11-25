@@ -97,6 +97,7 @@ export function AuthorizedUserApp({api}: AuthorizedUserAppProperties ) {
         const device = devices[exact.deviceId];
         if (!device) return;
         device.state.on = exact.on;
+        device.state.relays = exact.relays;
         return;
       } 
 

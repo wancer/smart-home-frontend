@@ -9,6 +9,7 @@ import timezones from '../page/timezones';
 import NotificationRules from "./notification-rules";
 import MqCalibration from "./mq-calibration";
 import { formatElapsed } from "../format";
+import RelaySwitches from "./relay-switches";
 
 type Props = {
   api: HttpApi;
@@ -248,9 +249,6 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
     }
   };
 
-  const switchOnOff = () =>
-    run(() => api.control(device.id, "on-off", device.state.on ? "OFF" : "ON"));
-
   const updateTimer = (idx: number, field: keyof Timer, value: number | string) => {
     setTimers(prev => prev.map((t, i) => i === idx ? new Timer({ ...t, [field]: value }) : t));
   };
@@ -357,19 +355,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
           <Modal.Title>{openSection ? sectionTitles[openSection] : ""}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          {openSection === "power" && (
-            <Row className="align-items-center">
-              <Col xs="auto">{t('configPanel.on')}</Col>
-              <Col xs="auto">
-                <button onClick={switchOnOff} disabled={inProgress} style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-                  <i
-                    className={"fa " + (device.state.on ? "fa-toggle-on text-success" : "fa-toggle-off text-danger")}
-                    style={{ fontSize: 32 }}
-                  ></i>
-                </button>
-              </Col>
-            </Row>
-          )}
+          {openSection === "power" && <RelaySwitches device={device} api={api} />}
           {openSection === "timing" && (
             <>
               {timingLoading ? (

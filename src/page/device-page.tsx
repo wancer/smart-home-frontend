@@ -242,7 +242,7 @@ export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: 
   const visible = device.visibleSeries();
   // Chart tabs for what the device reports (now or in the loaded range), not what its type implies.
   const groupSeries = (kinds: string[]) => visible.filter(s =>
-    kinds.includes(s.kind) && (device.state.values[s.id] != null || hasData(data, s.id)));
+    kinds.includes(s.kind) && !s.liveOnly && (device.state.values[s.id] != null || hasData(data, s.id)));
   const chartGroups = CHART_GROUPS.filter(g => groupSeries(g.kinds).length > 0);
   const chartGroup = chartGroups.find(g => g.id === chartGroupId) ?? chartGroups[0];
   const rawSeries = visible.filter(s => s.kind === "raw");
@@ -299,8 +299,8 @@ export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: 
   );
 }
 
-// RawSeriesPanel lists the device's raw series (fields of no known kind: TCS34725
-// Red/Green/Blue/Clear, ANALOG A1, MQ Rs, …) with their live values; each can be charted.
+// RawSeriesPanel lists the device's raw series (fields of no known kind: ANALOG A1, MQ Rs,
+// ENERGY Frequency, …) with their live values; each with history can be charted.
 function RawSeriesPanel({ device, series, data, times, window }: { device: DeviceEvent; series: Series[]; data: ChartData | undefined; times: number[] | undefined; window: number }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -326,10 +326,10 @@ function RawSeriesPanel({ device, series, data, times, window }: { device: Devic
                       <td>{seriesLabel(t, s, device.series)}</td>
                       <td className="text-end">{v == null ? "—" : formatValue(s, v)}</td>
                       <td className="text-end">
-                        <Button size="sm" variant={charted === s.id ? "primary" : "outline-secondary"} title={t("devicePage.chartThis")}
+                        {!s.liveOnly && <Button size="sm" variant={charted === s.id ? "primary" : "outline-secondary"} title={t("devicePage.chartThis")}
                           onClick={() => setCharted(charted === s.id ? null : s.id)}>
                           <i className="fa fa-chart-line" />
-                        </Button>
+                        </Button>}
                       </td>
                     </tr>
                   );

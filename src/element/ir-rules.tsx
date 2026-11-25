@@ -12,6 +12,7 @@ type SignalInfo = { id: number; group: string; name: string; code: string; owner
 
 type Catalog = {
   powerTargets: DeviceEvent[];
+  lightTargets: DeviceEvent[]; // dimmer / colour actions
   signals: SignalInfo[];
   multipleIrDevices: boolean;
 };
@@ -43,7 +44,7 @@ export default function IrRules({ api, device, devices }: Props) {
 
   // `devices` is replaced on every websocket update; only refetch when ids/names/types change.
   const deviceList = Object.values(devices) as DeviceEvent[];
-  const devicesKey = JSON.stringify(deviceList.map(d => [d.id, d.name, d.sensorType]));
+  const devicesKey = JSON.stringify(deviceList.map(d => [d.id, d.name, d.sensorType, d.profile.features.light]));
   const deviceListRef = useRef(deviceList);
   useEffect(() => { deviceListRef.current = deviceList; });
 
@@ -58,7 +59,12 @@ export default function IrRules({ api, device, devices }: Props) {
     const perDevice = await Promise.all(irDevices.map(async d => ({ d, groups: await api.irSignals(d.id) as IrGroup[] })));
     const signals: SignalInfo[] = perDevice.flatMap(({ d, groups }) =>
       groups.flatMap(g => g.signals.map(s => ({ id: s.id, group: g.group, name: s.name, code: normCode(s.code), owner: d }))));
-    return { powerTargets: deviceList.filter(d => !d.isIrRemote()), signals, multipleIrDevices: irDevices.length > 1 };
+    return {
+      powerTargets: deviceList.filter(d => !d.isIrRemote()),
+      lightTargets: deviceList.filter(d => d.hasLight() && d.isTasmota()),
+      signals,
+      multipleIrDevices: irDevices.length > 1,
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, devicesKey]);
 
@@ -104,7 +110,7 @@ export default function IrRules({ api, device, devices }: Props) {
     }
   };
 
-  const summarize = (a: IrAction): { text: string; missing: boolean } => {
+  const summarize = (a: IrAction): { text: string; missing: boolean; color?: string } => {
     if (a.type === "delay") return { text: t("irRules.waitSummary", { s: a.delayMs / 1000 }), missing: false };
     if (!catalog) return { text: "…", missing: false };
     if (a.type === "power") {
@@ -112,6 +118,13 @@ export default function IrRules({ api, device, devices }: Props) {
       return target
         ? { text: `${target.name} ${t("irRules." + a.value)}`, missing: false }
         : { text: `${t("irRules.missing")} #${a.targetDeviceId}`, missing: true };
+    }
+    if (a.type === "dimmer" || a.type === "color") {
+      const target = catalog.lightTargets.find(d => d.id === a.targetDeviceId);
+      if (!target) return { text: `${t("irRules.missing")} #${a.targetDeviceId}`, missing: true };
+      if (a.type === "color") return { text: `${target.name} ${a.value}`, missing: false, color: a.value };
+      const v = a.value === "+" ? t("irRules.dimmerUpSummary") : a.value === "-" ? t("irRules.dimmerDownSummary") : `${a.value} %`;
+      return { text: `${target.name} ${t("irRules.type_dimmer").toLowerCase()} ${v}`, missing: false };
     }
     const sig = catalog.signals.find(s => s.id === a.signalId);
     return sig
@@ -170,7 +183,9 @@ export default function IrRules({ api, device, devices }: Props) {
                   <span key={i}>
                     {i > 0 && <span className="text-muted"> → </span>}
                     <span className={s.missing ? "text-warning fw-bold" : ""}>
-                      {s.missing && <i className="fa-solid fa-triangle-exclamation me-1"></i>}{s.text}
+                      {s.missing && <i className="fa-solid fa-triangle-exclamation me-1"></i>}
+                      {s.color && <i className="fa-solid fa-square me-1" style={{ color: s.color }}></i>}
+                      {s.text}
                     </span>
                   </span>
                 );
@@ -210,6 +225,9 @@ type Draft = {
   type: IrAction["type"];
   targetDeviceId: number | null;
   value: IrPowerValue;
+  dimmerMode: "set" | "+" | "-";
+  dimmer: string; // 0..100 when dimmerMode is "set"
+  color: string; // #rrggbb
   signalId: number | null;
   delaySec: string;
 };
@@ -217,9 +235,18 @@ type Draft = {
 let draftSeq = 0;
 
 function toDraft(a: IrAction | null): Draft {
-  const base: Draft = { key: ++draftSeq, type: "power", targetDeviceId: null, value: "on", signalId: null, delaySec: "1" };
+  const base: Draft = {
+    key: ++draftSeq, type: "power", targetDeviceId: null, value: "on",
+    dimmerMode: "set", dimmer: "100", color: "#ffffff", signalId: null, delaySec: "1",
+  };
   if (!a) return base;
   if (a.type === "power") return { ...base, type: "power", targetDeviceId: a.targetDeviceId, value: a.value };
+  if (a.type === "dimmer") {
+    return a.value === "+" || a.value === "-"
+      ? { ...base, type: "dimmer", targetDeviceId: a.targetDeviceId, dimmerMode: a.value }
+      : { ...base, type: "dimmer", targetDeviceId: a.targetDeviceId, dimmer: a.value };
+  }
+  if (a.type === "color") return { ...base, type: "color", targetDeviceId: a.targetDeviceId, color: a.value };
   if (a.type === "ir") return { ...base, type: "ir", signalId: a.signalId };
   return { ...base, type: "delay", delaySec: String(a.delayMs / 1000) };
 }
@@ -231,8 +258,19 @@ function delayMs(d: Draft): number | null {
   return ms >= 100 && ms <= 60000 ? ms : null;
 }
 
+function dimmerValue(d: Draft): string | null {
+  if (d.dimmerMode !== "set") return d.dimmerMode;
+  const v = Number(d.dimmer);
+  return d.dimmer.trim() !== "" && Number.isInteger(v) && v >= 0 && v <= 100 ? String(v) : null;
+}
+
 function fromDraft(d: Draft): IrAction | null {
   if (d.type === "power") return d.targetDeviceId === null ? null : { type: "power", targetDeviceId: d.targetDeviceId, value: d.value };
+  if (d.type === "dimmer") {
+    const v = dimmerValue(d);
+    return d.targetDeviceId === null || v === null ? null : { type: "dimmer", targetDeviceId: d.targetDeviceId, value: v };
+  }
+  if (d.type === "color") return d.targetDeviceId === null ? null : { type: "color", targetDeviceId: d.targetDeviceId, value: d.color };
   if (d.type === "ir") return d.signalId === null ? null : { type: "ir", signalId: d.signalId };
   const ms = delayMs(d);
   return ms === null ? null : { type: "delay", delayMs: ms };
@@ -314,6 +352,7 @@ function RuleEditor({ api, deviceId, rule, catalog, onClose, onSaved }: EditorPr
 
   const isMissing = (d: Draft) =>
     (d.type === "power" && d.targetDeviceId !== null && !catalog.powerTargets.some(x => x.id === d.targetDeviceId)) ||
+    ((d.type === "dimmer" || d.type === "color") && d.targetDeviceId !== null && !catalog.lightTargets.some(x => x.id === d.targetDeviceId)) ||
     (d.type === "ir" && d.signalId !== null && !catalog.signals.some(x => x.id === d.signalId));
 
   const actions = drafts.map(d => (isMissing(d) ? null : fromDraft(d)));
@@ -415,6 +454,12 @@ function RuleEditor({ api, deviceId, rule, catalog, onClose, onSaved }: EditorPr
                   <option value="power">{t("irRules.type_power")}</option>
                   <option value="ir">{t("irRules.type_ir")}</option>
                   <option value="delay">{t("irRules.type_delay")}</option>
+                  {(catalog.lightTargets.length > 0 || d.type === "dimmer" || d.type === "color") && (
+                    <>
+                      <option value="dimmer">{t("irRules.type_dimmer")}</option>
+                      <option value="color">{t("irRules.type_color")}</option>
+                    </>
+                  )}
                 </Form.Select>
                 <Button variant="outline-secondary" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t("irRules.moveUp")}>
                   <i className="fa-solid fa-arrow-up"></i>
@@ -446,6 +491,67 @@ function RuleEditor({ api, deviceId, rule, catalog, onClose, onSaved }: EditorPr
                     ))}
                   </ButtonGroup>
                 </>
+              )}
+
+              {(d.type === "dimmer" || d.type === "color") && (
+                <Form.Select
+                  className="mb-2"
+                  value={d.targetDeviceId ?? ""}
+                  onChange={e => updateDraft(d.key, { targetDeviceId: e.target.value === "" ? null : Number(e.target.value) })}
+                >
+                  <option value="">{t("irRules.pickLight")}</option>
+                  {missing && <option value={d.targetDeviceId ?? ""}>⚠ {t("irRules.missing")} #{d.targetDeviceId}</option>}
+                  {catalog.lightTargets.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </Form.Select>
+              )}
+
+              {d.type === "dimmer" && (
+                <>
+                  <ButtonGroup className="w-100 mb-2">
+                    {([["set", "dimmerSet"], ["-", "dimmerDown"], ["+", "dimmerUp"]] as const).map(([mode, key]) => (
+                      <Button key={mode} size="lg" variant={d.dimmerMode === mode ? "primary" : "outline-primary"} onClick={() => updateDraft(d.key, { dimmerMode: mode })}>
+                        {t("irRules." + key)}
+                      </Button>
+                    ))}
+                  </ButtonGroup>
+                  {d.dimmerMode === "set" ? (
+                    <div className="d-flex align-items-center gap-2">
+                      <Form.Range
+                        min={0}
+                        max={100}
+                        value={dimmerValue(d) ?? 0}
+                        onChange={e => updateDraft(d.key, { dimmer: e.target.value })}
+                      />
+                      <Form.Control
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={100}
+                        style={{ width: "6rem" }}
+                        value={d.dimmer}
+                        isInvalid={dimmerValue(d) === null}
+                        onChange={e => updateDraft(d.key, { dimmer: e.target.value })}
+                        aria-label={t("irRules.type_dimmer")}
+                      />
+                      <span>%</span>
+                    </div>
+                  ) : (
+                    <Form.Text>{t("irRules.dimmerStepHint")}</Form.Text>
+                  )}
+                </>
+              )}
+
+              {d.type === "color" && (
+                <div className="d-flex align-items-center gap-2">
+                  <Form.Control
+                    type="color"
+                    value={d.color}
+                    onChange={e => updateDraft(d.key, { color: e.target.value })}
+                    aria-label={t("irRules.type_color")}
+                    style={{ width: "4rem", height: "2.5rem" }}
+                  />
+                  <code>{d.color}</code>
+                </div>
               )}
 
               {d.type === "ir" && (

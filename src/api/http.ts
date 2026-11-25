@@ -294,8 +294,9 @@ export default class HttpApi {
         return this.send('DELETE', `/api/devices/${deviceId}/sensors`);
     }
 
-    public control(deviceId: number, parameter: string, value: string): Promise<void> {
-        return this.send('POST', `/api/devices/${deviceId}/control`, { "deviceId": deviceId, "parameter": parameter, "value": value });
+    /** `relay`: the POWER<n> output "on-off" switches on a multi-relay device (default POWER). */
+    public control(deviceId: number, parameter: string, value: string, relay?: number): Promise<void> {
+        return this.send('POST', `/api/devices/${deviceId}/control`, { "deviceId": deviceId, "parameter": parameter, "value": value, ...(relay ? { relay } : {}) });
     }
 
     public irSignals(deviceId: number): Promise<IrGroup[]> {

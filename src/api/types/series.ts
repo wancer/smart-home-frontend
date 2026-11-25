@@ -14,6 +14,8 @@ export type Series = {
     label: string | null;
     /** Hidden from tiles, charts and the dashboard (still stored). */
     hidden: boolean;
+    /** Only the live value is kept (VA, var, power factor, dew point): no history, no charts. */
+    liveOnly: boolean;
 };
 
 /** One bucket of a series: time is the bucket start (unix s); sum = Wh of power series. */

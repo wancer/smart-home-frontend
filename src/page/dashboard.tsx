@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Modal, Row, Col, Button, Form, Alert } from "react-bootstrap";
+import { Modal, Button, Form, Alert } from "react-bootstrap";
 import { Line } from "react-chartjs-2";
 import DeviceEvent, { DashboardView } from "../api/types/device";
 import { Series } from "../api/types/series";
 import { CHART_COLORS } from "../chart-setup";
 import { autoSparklineSeries, formatValue, isMainKind, kindInfo, seriesLabel, unitLabel } from "../kinds";
 import PowerIcon from "../element/power-icon";
+import RelaySwitches from "../element/relay-switches";
 import HttpApi from "../api/http";
 import { HistoryMap, HistoryPoint } from "../App";
 
@@ -109,7 +110,7 @@ function ViewSettingsModal({ device, history, api, onClose, onSaved }: ViewSetti
           <Form.Select value={chart} onChange={e => setChart(e.target.value)}>
             <option value="">{t('dashboard.auto')}</option>
             <option value="none">{t('dashboard.noChart')}</option>
-            {offered.map(s => <option key={s.id} value={String(s.id)}>{name(s)}</option>)}
+            {offered.filter(s => !s.liveOnly || device.dashboard.chart === s.id).map(s => <option key={s.id} value={String(s.id)}>{name(s)}</option>)}
           </Form.Select>
         </Form.Group>
         <Form.Group>
@@ -218,18 +219,8 @@ type DeviceBlockProps = {
 
 function DeviceBlock({ device, history, api, onDeviceChange }: DeviceBlockProps) {
   const { t } = useTranslation();
-  const [toggling, setToggling] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-
-  const toggle = async () => {
-    setToggling(true);
-    try {
-      await api.control(device.id, "on-off", device.state.on ? "OFF" : "ON");
-    } finally {
-      setToggling(false);
-    }
-  };
 
   const values = dashboardValueSeries(device);
   const sparkSeries = dashboardChartSeries(device, history);
@@ -256,7 +247,7 @@ function DeviceBlock({ device, history, api, onDeviceChange }: DeviceBlockProps)
             <strong>{device.name}</strong>
           </Link>
           <span className="ms-auto d-flex gap-2">
-            {device.supportsToggle && device.state.on !== null && (
+            {device.supportsToggle && device.state.on !== null && !device.isMultiRelay() && (
               <Button variant="outline-secondary" size="sm" title={t('configPanel.section_power')} onClick={e => { e.preventDefault(); setShowModal(true); }}>
                 <i className="fa fa-power-off" />
               </Button>
@@ -275,17 +266,7 @@ function DeviceBlock({ device, history, api, onDeviceChange }: DeviceBlockProps)
             <Modal.Title>{device.name}</Modal.Title>
           </Modal.Header>
           <Modal.Body>
-            <Row className="align-items-center">
-              <Col xs="auto">{t('configPanel.on')}</Col>
-              <Col xs="auto">
-                <button onClick={toggle} disabled={toggling} style={{ background: "none", border: "none", padding: 0, cursor: toggling ? "wait" : "pointer" }}>
-                  <i
-                    className={"fa " + (device.state.on ? "fa-toggle-on text-success" : "fa-toggle-off text-danger")}
-                    style={{ fontSize: 32 }}
-                  />
-                </button>
-              </Col>
-            </Row>
+            <RelaySwitches device={device} api={api} />
           </Modal.Body>
         </Modal>
       </div>
@@ -296,6 +277,9 @@ function DeviceBlock({ device, history, api, onDeviceChange }: DeviceBlockProps)
           </div>
         )}
         <div className={(sparkline ? "col-7" : "col-12") + " font-monospace"} style={{ textAlign: "right" }}>
+          {device.isMultiRelay() && device.state.on !== null && (
+            <div className="mb-2"><RelaySwitches device={device} api={api} compact /></div>
+          )}
           {values.length > 0 && (
             <ValueTag>
               {values.map(s => (

@@ -40,9 +40,15 @@ export const KINDS: KindInfo[] = [
   k("gas_ratio", CHART_COLORS.gasRatio, { axisMin: 0 }),
   k("illuminance", CHART_COLORS.illuminance, { axisMin: 0 }),
   k("color_temp", CHART_COLORS.colorTemp),
+  k("color_red", CHART_COLORS.colorRed, { axisMin: 0, axisMax: 100 }),
+  k("color_green", CHART_COLORS.colorGreen, { axisMin: 0, axisMax: 100 }),
+  k("color_blue", CHART_COLORS.colorBlue, { axisMin: 0, axisMax: 100 }),
+  k("color_clear", CHART_COLORS.colorClear, { axisMin: 0, axisMax: 100 }),
   k("dc_power", CHART_COLORS.dcPower, { tag: "DC", axisMin: 0 }),
   k("dc_current", CHART_COLORS.dcCurrent, { tag: "DC" }),
   k("dc_voltage", CHART_COLORS.dcVoltage, { tag: "DC" }),
+  k("dc_bus_voltage", CHART_COLORS.dcBusVoltage, { tag: "DC" }),
+  k("dc_shunt_voltage", CHART_COLORS.dcShuntVoltage, { tag: "DC" }),
   k("chip_temperature", CHART_COLORS.chip),
   k("raw", CHART_COLORS.raw),
 ];
@@ -113,12 +119,12 @@ export function unitLabel(s: Series): string {
 // Which series the dashboard sparkline follows by default: the first kind the device reports.
 const SPARKLINE_ORDER = [
   "power", "co2", "temperature", "dc_power", "pressure", "gas_ratio", "illuminance", "humidity", "color_temp",
-  "dc_current", "dc_voltage", "current", "voltage", "apparent_power", "reactive_power", "power_factor", "dew_point",
+  "dc_current", "dc_voltage", "current", "voltage",
 ];
 
 /** The default sparkline series: the first of SPARKLINE_ORDER with a value in `has`. */
 export function autoSparklineSeries(series: Series[], has: (id: number) => boolean): Series | null {
-  const candidates = sortSeries(series).filter(s => !s.hidden && has(s.id));
+  const candidates = sortSeries(series).filter(s => !s.hidden && !s.liveOnly && has(s.id));
   for (const kind of SPARKLINE_ORDER) {
     const s = candidates.find(c => c.kind === kind);
     if (s) return s;
@@ -126,16 +132,17 @@ export function autoSparklineSeries(series: Series[], has: (id: number) => boole
   return null;
 }
 
-/** Charts on the device page; each shows the series of its kinds, on up to two axes (by unit). */
+/**
+ * Charts on the device page; each shows the series of its kinds, on up to two axes (by unit).
+ * Live-only kinds (apparent/reactive power, power factor, dew point) have no history, so no chart.
+ */
 export type ChartGroup = { id: string; labelKey: string; kinds: string[] };
 
 export const CHART_GROUPS: ChartGroup[] = [
   { id: "power",    labelKey: "devicePage.chart_power",    kinds: ["power"] },
   { id: "acVI",     labelKey: "devicePage.chart_acVI",     kinds: ["voltage", "current"] },
-  { id: "acExtra",  labelKey: "devicePage.chart_acExtra",  kinds: ["apparent_power", "reactive_power"] },
-  { id: "pf",       labelKey: "devicePage.chart_pf",       kinds: ["power_factor"] },
   { id: "co2",      labelKey: "devicePage.chart_co2",      kinds: ["co2"] },
-  { id: "th",       labelKey: "devicePage.chart_th",       kinds: ["temperature", "dew_point", "humidity"] },
+  { id: "th",       labelKey: "devicePage.chart_th",       kinds: ["temperature", "humidity"] },
   { id: "pressure", labelKey: "devicePage.chart_pressure", kinds: ["pressure"] },
   { id: "gasRatio", labelKey: "devicePage.chart_gasRatio", kinds: ["gas_ratio"] },
   { id: "light",    labelKey: "devicePage.chart_light",    kinds: ["illuminance", "color_temp"] },

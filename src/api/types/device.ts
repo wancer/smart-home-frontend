@@ -3,6 +3,8 @@ import { isMainKind, sortSeries } from "../../kinds";
 
 class DeviceState {
     public on: boolean|null;
+    /** State of each relay (POWER1..n, null while unknown); null without relays. */
+    public relays: (boolean|null)[] | null;
     public last: number;
     public deviceTime: string;
     /** Live series values (series id -> value) of the last telemetry; empty while offline. */
@@ -10,6 +12,7 @@ class DeviceState {
 
     constructor(decoded: any) {
         this.on = decoded.on;
+        this.relays = decoded.relays ?? null;
         this.last = decoded.last;
         this.deviceTime = "";
         this.values = decoded.values ?? {};
@@ -176,6 +179,21 @@ export default class DeviceEvent {
 
     public isIrRemote(): boolean {
         return this.sensorType === 'ir';
+    }
+
+    /** Light controller (WS2812 / PWM in the template, no sensors); on/off via supportsToggle. */
+    public isLight(): boolean {
+        return this.sensorType === 'light';
+    }
+
+    /** Several relays (e.g. a power strip): one switch per relay. */
+    public isMultiRelay(): boolean {
+        return (this.state.relays?.length ?? 0) > 1;
+    }
+
+    /** Has a dimmable / RGB light (any type, e.g. a plug with a light too): dimmer and colour commands. */
+    public hasLight(): boolean {
+        return this.profile.features.light !== null;
     }
 
     /** Energy, CO₂, T-H or multi: has stored sensor data (not IR remotes or unrecognised devices). */

@@ -29,9 +29,12 @@ export class SeriesEvent {
 export class StateEvent {
     public deviceId: number;
     public on: boolean|null;
+    /** State of each relay (POWER1..n), null without relays. */
+    public relays: (boolean|null)[] | null;
 
     constructor(decoded: any) {
         this.deviceId = decoded.deviceId;
+        this.relays = decoded.relays ?? null;
         this.on = decoded.on
     }
 }

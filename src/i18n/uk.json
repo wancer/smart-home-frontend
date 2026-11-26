@@ -47,7 +47,10 @@
     "seriesSensor": "Значення сенсора",
     "seriesLabel": "Назва",
     "seriesHidden": "Сховано",
-    "chartThis": "Графік"
+    "chartThis": "Графік",
+    "chart_leak": "Протікання",
+    "chart_battery": "Батарея",
+    "chart_contact": "Контакт"
   },
   "devicesAdmin": {
     "title": "Пристрої",
@@ -62,8 +65,11 @@
     "type_co2": "Сенсор CO₂",
     "type_t-h": "Температура/Вологість",
     "type_multi": "Мультисенсор",
+    "type_leak": "Датчик протікання",
+    "type_contact": "Датчик відкриття",
     "type_ir": "ІЧ-пульт",
     "type_light": "Світло",
+    "type_switch": "Вимикач",
     "type_other": "Інше",
     "profileUnknown": "ще не прочитано",
     "refreshProfile": "Перечитати шаблон, чип, прошивку та сенсори з пристрою",
@@ -98,9 +104,12 @@
     "col_storage": "Зберігання",
     "form_storage": "Зберігання даних сенсорів",
     "form_platform": "Прошивка",
-    "form_platformHelp": "Пристрої ESPHome налаштовуються в їхньому YAML: бекенд лише читає tele/<topic>/SENSOR, STATE і LWT і ніколи не надсилає їм команд.",
+    "form_platformHelp": "Пристрої ESPHome налаштовуються в їхньому YAML. Пристрої Matter — це сенсори за мостом Matter: tele/<name>/SENSOR і INFO для кожного сенсора, LWT і STATE моста. Жодному не надсилаються команди Tasmota (сенсорам Matter — лише Identify). Пристрій, телеметрія якого містить \"Available\", автоматично переводиться на Matter (з топіком моста за замовчуванням).",
     "platform_tasmota": "Tasmota",
-    "platform_esphome": "ESPHome"
+    "platform_esphome": "ESPHome",
+    "platform_matter": "Matter (міст)",
+    "form_bridge": "Топік мосту Matter",
+    "form_bridgeHelp": "Власний топік мосту (його LEAK_TOPIC): tele/<bridge>/LWT і STATE спільні для всіх його сенсорів. Порожньо = matter-bridge. Топік пристрою вище — це ім'я сенсора (tele/<name>/SENSOR)."
   },
   "configPanel": {
     "relay": "Реле {{n}}",
@@ -238,7 +247,19 @@
     "offlineTimeoutAuto": "авто, з TelePeriod",
     "offlineTimeoutAutoObserved": "авто, з інтервалу телеметрії",
     "offlineTimeoutFixed": "задано в налаштуваннях пристроїв",
-    "configuredOnDevice": "Налаштовується на самому пристрої (ESPHome YAML)."
+    "configuredOnDevice_esphome": "Налаштовується на самому пристрої (ESPHome YAML).",
+    "configuredOnDevice_matter": "Налаштовується на мості Matter.",
+    "identify": "Ідентифікація",
+    "identifySeconds": "с",
+    "identifyStart": "Ідентифікувати",
+    "identifyStop": "Зупинити",
+    "identifyHelp": "Сенсор блимає/пищить. Він спить, тож відповідь може йти 16 с і довше.",
+    "identifyResult_Done": "Готово",
+    "identifyResult_Failed": "Помилка: не надіслано, час вичерпано або сенсор відхилив",
+    "identifyResult_Error": "Неправильне значення",
+    "identifyResult_Busy": "Інша команда ще виконується",
+    "identifyResult_Unknown": "Міст не знає цієї команди",
+    "identifyResult_Timeout": "Немає відповіді від моста"
   },
   "ir": {
     "title": "Сигнали",
@@ -448,6 +469,14 @@
     "dc_bus_voltage": "Напруга шини DC",
     "dc_shunt_voltage": "Напруга шунта DC",
     "chip_temperature": "Температура чипа",
+    "leak": "Протікання води",
+    "leak_wet": "Протікання!",
+    "leak_dry": "Сухо",
+    "battery": "Батарея",
+    "battery_voltage": "Напруга батареї",
+    "contact": "Контакт",
+    "contact_closed": "Зачинено",
+    "contact_open": "Відчинено",
     "raw": "Сире значення"
   }
 }

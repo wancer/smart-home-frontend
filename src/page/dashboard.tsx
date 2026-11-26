@@ -6,7 +6,7 @@ import { Line } from "react-chartjs-2";
 import DeviceEvent, { DashboardView } from "../api/types/device";
 import { Series } from "../api/types/series";
 import { CHART_COLORS } from "../chart-setup";
-import { autoSparklineSeries, formatValue, isMainKind, kindInfo, seriesLabel, unitLabel } from "../kinds";
+import { autoSparklineSeries, formatValue, isAlarm, isMainKind, kindInfo, seriesLabel, unitLabel } from "../kinds";
 import PowerIcon from "../element/power-icon";
 import RelaySwitches from "../element/relay-switches";
 import HttpApi from "../api/http";
@@ -285,7 +285,7 @@ function DeviceBlock({ device, history, api, onDeviceChange }: DeviceBlockProps)
               {values.map(s => (
                 <div key={s.id}>
                   {named(s) && <small className="text-muted fs-6 fw-normal me-2">{seriesLabel(t, s, device.series)}</small>}
-                  <strong> {formatValue(s, device.state.values[s.id])} {s.kind === "temperature" ? "°" : s.unit} </strong>
+                  <strong className={isAlarm(s, device.state.values[s.id]) ? "text-danger" : undefined}> {formatValue(s, device.state.values[s.id])} {s.kind === "temperature" ? "°" : s.unit} </strong>
                   {kindInfo(s.kind).tag && <small className="text-muted fs-6">{kindInfo(s.kind).tag}</small>}
                 </div>
               ))}

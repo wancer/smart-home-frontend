@@ -167,11 +167,11 @@ export default class HttpApi {
         return this.sendJson('PUT', `/api/devices/${deviceId}/series/${seriesId}`, data);
     }
 
-    public async createDevice(data: { name: string; topic: string; enabled: boolean; platform: Platform; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
+    public async createDevice(data: { name: string; topic: string; enabled: boolean; platform: Platform; bridge: string; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
         return new DeviceEvent(await this.sendJson('POST', '/api/devices', data));
     }
 
-    public async updateDevice(deviceId: number, data: { name: string; topic: string; enabled: boolean; platform: Platform; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
+    public async updateDevice(deviceId: number, data: { name: string; topic: string; enabled: boolean; platform: Platform; bridge: string; offlineTimeout: number; storageTiers?: StorageTier[] }): Promise<DeviceEvent> {
         return new DeviceEvent(await this.sendJson('PUT', `/api/devices/${deviceId}`, data));
     }
 
@@ -271,6 +271,16 @@ export default class HttpApi {
     /** Sets R0 in the backend. Throws HttpError: 400 not enabled, 409 no recent reading. */
     public calibrateMq(deviceId: number, mode: MqCalibrationMode, value: number = 0): Promise<MqConfig> {
         return this.sendJson('POST', `/api/devices/${deviceId}/mq/calibrate`, { mode, value });
+    }
+
+    /**
+     * Makes a Matter sensor identify itself for `seconds` (0 stops) and waits for the bridge's answer:
+     * Done, Failed, Error, Busy, Unknown or Timeout (can take 16 s or more: the sensor sleeps).
+     */
+    public identify(deviceId: number, seconds: number): Promise<string> {
+        return this.call('POST', `/api/devices/${deviceId}/identify`, { seconds },
+            async r => { try { return (await r.json()).result ?? 'Error'; } catch { return 'Error'; } },
+            [400, 409, 502, 504]);
     }
 
     public upgradeFirmware(deviceId: number): Promise<number> {

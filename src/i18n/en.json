@@ -47,7 +47,10 @@
     "seriesSensor": "Sensor value",
     "seriesLabel": "Name",
     "seriesHidden": "Hidden",
-    "chartThis": "Chart"
+    "chartThis": "Chart",
+    "chart_leak": "Leak",
+    "chart_battery": "Battery",
+    "chart_contact": "Contact"
   },
   "devicesAdmin": {
     "title": "Devices",
@@ -62,8 +65,11 @@
     "type_co2": "CO₂ sensor",
     "type_t-h": "Temperature/Humidity",
     "type_multi": "Multi-sensor",
+    "type_leak": "Leak sensor",
+    "type_contact": "Contact sensor",
     "type_ir": "IR remote",
     "type_light": "Light",
+    "type_switch": "Switch",
     "type_other": "Other",
     "profileUnknown": "not read yet",
     "refreshProfile": "Re-read template, chip, firmware and sensors from the device",
@@ -98,9 +104,12 @@
     "col_storage": "Storage",
     "form_storage": "Sensor data storage",
     "form_platform": "Firmware",
-    "form_platformHelp": "ESPHome devices are configured in their YAML: the backend only reads tele/<topic>/SENSOR, STATE and LWT and never sends them commands.",
+    "form_platformHelp": "ESPHome devices are configured in their YAML. Matter devices are sensors behind a Matter bridge: tele/<name>/SENSOR and INFO per sensor, LWT and STATE of the bridge. Neither is sent Tasmota commands (Matter sensors only Identify). A device whose telemetry has \"Available\" is switched to Matter automatically (with the default bridge topic).",
     "platform_tasmota": "Tasmota",
-    "platform_esphome": "ESPHome"
+    "platform_esphome": "ESPHome",
+    "platform_matter": "Matter (bridge)",
+    "form_bridge": "Matter bridge topic",
+    "form_bridgeHelp": "The bridge's own topic (its LEAK_TOPIC): tele/<bridge>/LWT and STATE are shared by all its sensors. Empty = matter-bridge. The device topic above is the sensor name (tele/<name>/SENSOR)."
   },
   "configPanel": {
     "relay": "Relay {{n}}",
@@ -238,7 +247,19 @@
     "offlineTimeoutAuto": "auto, from TelePeriod",
     "offlineTimeoutAutoObserved": "auto, from the telemetry interval",
     "offlineTimeoutFixed": "set in device settings",
-    "configuredOnDevice": "Configured on the device (ESPHome YAML)."
+    "configuredOnDevice_esphome": "Configured on the device (ESPHome YAML).",
+    "configuredOnDevice_matter": "Configured on the Matter bridge.",
+    "identify": "Identify",
+    "identifySeconds": "s",
+    "identifyStart": "Identify",
+    "identifyStop": "Stop",
+    "identifyHelp": "The sensor blinks/beeps. It sleeps, so the answer can take 16 s or more.",
+    "identifyResult_Done": "Done",
+    "identifyResult_Failed": "Failed: not sent, timed out or rejected by the sensor",
+    "identifyResult_Error": "Invalid value",
+    "identifyResult_Busy": "Another command is still pending",
+    "identifyResult_Unknown": "The bridge doesn't know this command",
+    "identifyResult_Timeout": "No answer from the bridge"
   },
   "ir": {
     "title": "Signals",
@@ -448,6 +469,14 @@
     "dc_bus_voltage": "DC bus voltage",
     "dc_shunt_voltage": "DC shunt voltage",
     "chip_temperature": "Chip temperature",
+    "leak": "Water leak",
+    "leak_wet": "Leak!",
+    "leak_dry": "Dry",
+    "battery": "Battery",
+    "battery_voltage": "Battery voltage",
+    "contact": "Contact",
+    "contact_closed": "Closed",
+    "contact_open": "Open",
     "raw": "Raw value"
   }
 }

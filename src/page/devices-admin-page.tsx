@@ -16,6 +16,8 @@ type DeviceFormData = {
   topic: string;
   enabled: boolean;
   platform: Platform;
+  /** Matter: the bridge topic; "" = the default (matter-bridge). */
+  bridge: string;
   offlineTimeout: number;
   storageTiers: StorageTier[];
 };
@@ -25,6 +27,7 @@ const emptyForm: DeviceFormData = {
   topic: "",
   enabled: true,
   platform: "tasmota",
+  bridge: "",
   offlineTimeout: 0,
   storageTiers: DEFAULT_STORAGE_TIERS,
 };
@@ -54,6 +57,7 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
       topic: device.topic,
       enabled: device.enabled,
       platform: device.platform,
+      bridge: device.bridge ?? "",
       offlineTimeout: device.offlineTimeout,
       storageTiers: device.storageTiers,
     });
@@ -86,6 +90,7 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
         updated[editingId].topic = updated_device.topic;
         updated[editingId].enabled = updated_device.enabled;
         updated[editingId].platform = updated_device.platform;
+        updated[editingId].bridge = updated_device.bridge;
         updated[editingId].offlineTimeout = updated_device.offlineTimeout;
         updated[editingId].storageTiers = updated_device.storageTiers;
         // a platform change resets the profile (template, chip, firmware) and may change the type
@@ -297,11 +302,26 @@ export default function DevicesAdminPage({ api, devices, onDevicesChange }: Devi
               >
                 <option value="tasmota">{t('devicesAdmin.platform_tasmota')}</option>
                 <option value="esphome">{t('devicesAdmin.platform_esphome')}</option>
+                <option value="matter">{t('devicesAdmin.platform_matter')}</option>
               </Form.Select>
               <Form.Text className="text-muted">
                 {t('devicesAdmin.form_platformHelp')}
               </Form.Text>
             </Form.Group>
+            {form.platform === "matter" && (
+              <Form.Group className="mb-3" controlId="deviceBridge">
+                <Form.Label>{t('devicesAdmin.form_bridge')}</Form.Label>
+                <Form.Control
+                  type="text"
+                  value={form.bridge}
+                  onChange={(e) => setForm({ ...form, bridge: e.target.value })}
+                  placeholder="matter-bridge"
+                />
+                <Form.Text className="text-muted">
+                  {t('devicesAdmin.form_bridgeHelp')}
+                </Form.Text>
+              </Form.Group>
+            )}
             <div className="text-muted small mb-3">{t('devicesAdmin.form_detectedHelp')}</div>
             <Form.Group className="mb-3" controlId="deviceOfflineTimeout">
               <Form.Label>{t('devicesAdmin.form_offlineTimeout')}</Form.Label>

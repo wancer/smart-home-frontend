@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { CHART_COLORS, ChartColor } from "./chart-setup";
 import type { Series } from "./api/types/series";
+import i18n from "./i18n";
 
 /**
  * Series kinds: the physical quantity a sensor series measures (mirrors the backend
@@ -10,6 +11,8 @@ import type { Series } from "./api/types/series";
  * voltage/current/power are AC energy-meter values (source ENERGY); dc_* come from a DC monitor
  * (INA219, …) and are kept apart (own tiles, own charts). gas_ratio is an MQ-xxx gas sensor:
  * the overall gas level vs. the calibration air (1.0 = baseline), unitless, never CO₂.
+ * leak is a water leak sensor's state (1 = leak, 0 = dry), contact a contact sensor's (1 = closed,
+ * 0 = open); both are shown as text, not a number.
  * Unknown fields are `raw`: stored and shown as is.
  */
 export type KindInfo = {
@@ -44,6 +47,10 @@ export const KINDS: KindInfo[] = [
   k("color_green", CHART_COLORS.colorGreen, { axisMin: 0, axisMax: 100 }),
   k("color_blue", CHART_COLORS.colorBlue, { axisMin: 0, axisMax: 100 }),
   k("color_clear", CHART_COLORS.colorClear, { axisMin: 0, axisMax: 100 }),
+  k("leak", CHART_COLORS.leak, { axisMin: 0, axisMax: 1 }),
+  k("contact", CHART_COLORS.contact, { axisMin: 0, axisMax: 1 }),
+  k("battery", CHART_COLORS.battery, { axisMin: 0, axisMax: 100 }),
+  k("battery_voltage", CHART_COLORS.batteryVoltage),
   k("dc_power", CHART_COLORS.dcPower, { tag: "DC", axisMin: 0 }),
   k("dc_current", CHART_COLORS.dcCurrent, { tag: "DC" }),
   k("dc_voltage", CHART_COLORS.dcVoltage, { tag: "DC" }),
@@ -99,9 +106,16 @@ export function seriesLabel(t: TFunction, s: Series, all: Series[]): string {
   return shared ? `${name} · ${s.source}` : name;
 }
 
-/** The value rounded to the series' precision. */
+/** The value rounded to the series' precision; a leak / contact sensor's state as text ("Leak!" / "Dry", "Closed" / "Open"). */
 export function formatValue(s: Series, value: number): string {
+  if (s.kind === "leak") return i18n.t(value >= 0.5 ? "kinds.leak_wet" : "kinds.leak_dry");
+  if (s.kind === "contact") return i18n.t(value >= 0.5 ? "kinds.contact_closed" : "kinds.contact_open");
   return value.toFixed(s.precision);
+}
+
+/** The value is an alarm state to highlight (a leak). */
+export function isAlarm(s: Series, value: number | null | undefined): boolean {
+  return s.kind === "leak" && value != null && value >= 0.5;
 }
 
 /** "21.5 °C", "830 ppm", "1.02" (unitless). */
@@ -119,7 +133,7 @@ export function unitLabel(s: Series): string {
 // Which series the dashboard sparkline follows by default: the first kind the device reports.
 const SPARKLINE_ORDER = [
   "power", "co2", "temperature", "dc_power", "pressure", "gas_ratio", "illuminance", "humidity", "color_temp",
-  "dc_current", "dc_voltage", "current", "voltage",
+  "dc_current", "dc_voltage", "current", "voltage", "battery",
 ];
 
 /** The default sparkline series: the first of SPARKLINE_ORDER with a value in `has`. */
@@ -148,4 +162,7 @@ export const CHART_GROUPS: ChartGroup[] = [
   { id: "light",    labelKey: "devicePage.chart_light",    kinds: ["illuminance", "color_temp"] },
   { id: "dcPower",  labelKey: "devicePage.chart_dcPower",  kinds: ["dc_power"] },
   { id: "dcVI",     labelKey: "devicePage.chart_dcVI",     kinds: ["dc_voltage", "dc_current"] },
+  { id: "leak",     labelKey: "devicePage.chart_leak",     kinds: ["leak"] },
+  { id: "contact",  labelKey: "devicePage.chart_contact",  kinds: ["contact"] },
+  { id: "battery",  labelKey: "devicePage.chart_battery",  kinds: ["battery", "battery_voltage"] },
 ];

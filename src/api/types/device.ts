@@ -90,23 +90,30 @@ const emptyProfile: DeviceProfile = {
     features: { relays: 0, statusLed: false, light: null, ir: false, energy: false, chipTemp: false, mq: false, analog: false },
 };
 
-export type Platform = 'tasmota' | 'esphome';
+export type Platform = 'tasmota' | 'esphome' | 'matter';
+
+const PLATFORMS: Platform[] = ['tasmota', 'esphome', 'matter'];
 
 export default class DeviceEvent {
     public id: number;
     public name: string;
     public topic: string;
     public enabled: boolean;
-    /** Firmware: `tasmota` (polled and configured from here) or `esphome` (configured in its YAML, never sent commands). */
+    /** Firmware: `tasmota` (polled and configured from here), `esphome` (configured in its YAML) or `matter`
+     * (an end device behind a Matter bridge, detected from `Available` in its telemetry); only Tasmota takes commands. */
     public platform: Platform;
+    /** Matter: the MQTT topic of the bridge (its LWT / STATE, shared by its sensors); null on other platforms. */
+    public bridge: string | null;
     public state: DeviceState;
-    /** Detected from the profile: energy, co2, t-h, multi, ir or other. */
+    /** Detected from the profile: energy, co2, t-h, multi, leak, contact, ir, light, switch or other. */
     public sensorType: string;
     /** Has a relay (from the template) and isn't an IR remote. */
     public supportsToggle: boolean;
     public profile: DeviceProfile;
     /** Seconds without telemetry before the device is marked offline; 0 = auto (2×TelePeriod + 30 s). */
     public offlineTimeout: number;
+    /** The offline timeout in use, seconds (auto resolved by the backend); raw charts break lines at longer gaps. */
+    public effectiveOfflineTimeout: number;
     public sensorHistory?: SensorHistory;
     public storageTiers: StorageTier[];
     public dashboard: DashboardView;
@@ -118,12 +125,14 @@ export default class DeviceEvent {
         this.name = decoded.name;
         this.topic = decoded.topic ?? '';
         this.enabled = decoded.enabled ?? true;
-        this.platform = decoded.platform === 'esphome' ? 'esphome' : 'tasmota';
+        this.platform = PLATFORMS.includes(decoded.platform) ? decoded.platform : 'tasmota';
+        this.bridge = decoded.bridge ?? null;
         this.state = new DeviceState(decoded.state)
         this.sensorType = decoded.sensorType;
         this.supportsToggle = decoded.supportsToggle;
         this.profile = decoded.profile ?? emptyProfile;
         this.offlineTimeout = decoded.offlineTimeout ?? 0;
+        this.effectiveOfflineTimeout = decoded.effectiveOfflineTimeout ?? 0;
         this.sensorHistory = decoded.sensorHistory ?? undefined;
         this.storageTiers = decoded.storageTiers ?? [{ step: 300, keep: 0 }];
         const view = decoded.dashboardSeries;
@@ -172,6 +181,21 @@ export default class DeviceEvent {
         return this.sensorType === 'multi';
     }
 
+    /** Water leak sensor (e.g. IKEA KLIPPBOK behind a Matter bridge). */
+    public isLeakSensor(): boolean {
+        return this.sensorType === 'leak';
+    }
+
+    /** Door/window contact sensor (Matter): `contact` series, 1 = closed. */
+    public isContactSensor(): boolean {
+        return this.sensorType === 'contact';
+    }
+
+    /** A sensor behind a Matter bridge: only Identify can be sent to it. */
+    public isMatter(): boolean {
+        return this.platform === 'matter';
+    }
+
     /** Takes Tasmota commands (control, LED, timers, rules, profile refresh, firmware upgrade). */
     public isTasmota(): boolean {
         return this.platform === 'tasmota';
@@ -196,9 +220,9 @@ export default class DeviceEvent {
         return this.profile.features.light !== null;
     }
 
-    /** Energy, CO₂, T-H or multi: has stored sensor data (not IR remotes or unrecognised devices). */
+    /** Energy, CO₂, T-H, multi, leak or contact: has stored sensor data (not IR remotes or unrecognised devices). */
     public hasSensorData(): boolean {
-        return this.isEnergySensor() || this.isCo2Sensor() || this.isThSensor() || this.isMultiSensor();
+        return this.isEnergySensor() || this.isCo2Sensor() || this.isThSensor() || this.isMultiSensor() || this.isLeakSensor() || this.isContactSensor();
     }
 
     /** Has sensor data to show: a sensor type, or (any device but an IR remote) a series besides the chip temperature. */

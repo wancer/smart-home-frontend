@@ -10,6 +10,7 @@ import NotificationRules from "./notification-rules";
 import MqCalibration from "./mq-calibration";
 import { formatElapsed } from "../format";
 import RelaySwitches from "./relay-switches";
+import IdentifyButton from "./identify-button";
 
 type Props = {
   api: HttpApi;
@@ -287,7 +288,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
     notifications: t('notifications.title'),
   };
 
-  // ESPHome: configured in its YAML, nothing is sent to it; only what the backend does on its own
+  // ESPHome (configured in its YAML) / Matter (behind a bridge): nothing is sent to it; only what the backend does on its own
   // (offline timeout, uptime, chip temperature, MQ calibration, notifications) is shown
   const tasmota = device.isTasmota();
   const hasEnergyCalibration = tasmota && (device.isEnergySensor() || device.profile.features.energy);
@@ -364,7 +365,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                 </div>
               ) : (
               <>
-              {!tasmota && <div className="text-muted small mb-3">{t('configPanel.configuredOnDevice')}</div>}
+              {!tasmota && <div className="text-muted small mb-3">{t('configPanel.configuredOnDevice_' + device.platform)}</div>}
               {tasmota && <>
               {deviceTime && (
                 <div className="mb-3 font-monospace text-center" style={{ fontSize: "2rem" }}>
@@ -739,7 +740,8 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                 </div>
               ) : (
               <Form>
-                {!tasmota && <div className="text-muted small mb-3">{t('configPanel.configuredOnDevice')}</div>}
+                {!tasmota && <div className="text-muted small mb-3">{t('configPanel.configuredOnDevice_' + device.platform)}</div>}
+                {device.isMatter() && <IdentifyButton device={device} api={api} />}
                 {templateName && (
                   <Form.Group as={Row} className="mb-3" controlId="cfgTemplate">
                     <Form.Label column sm="3">{t('configPanel.template')}</Form.Label>

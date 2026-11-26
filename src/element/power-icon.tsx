@@ -43,6 +43,16 @@ export default function PowerIcon({device}: {device: DeviceEvent}) {
         return <i className={"fa fa-smog " + color}></i> 
     }
 
+    if (device.isLeakSensor()) {
+        const leak = device.series.some(s => s.kind === "leak" && (device.state.values[s.id] ?? 0) >= 0.5);
+        return <i className={"fa fa-droplet " + (leak ? "text-danger" : color)} title={leak ? "Leak!" : undefined}></i>
+    }
+
+    if (device.isContactSensor()) {
+        const closed = device.series.some(s => s.kind === "contact" && (device.state.values[s.id] ?? 0) >= 0.5);
+        return <i className={"fa " + (closed ? "fa-door-closed " : "fa-door-open ") + color}></i>
+    }
+
     if (device.isMultiSensor()) {
         return <i className={"fa fa-layer-group " + color}></i>
     }

@@ -9,7 +9,7 @@ import DeviceEvent from "../api/types/device.ts";
 import { CHART_COLORS, ChartColor, indexTooltip, lineChartBase, timeAxis } from "../chart-setup.ts";
 import HttpApi from "../api/http.ts";
 import { Series, SeriesChart, SeriesPoint } from "../api/types/series.ts";
-import { CHART_GROUPS, formatValue, kindInfo, kindName, seriesLabel, sortSeries, unitLabel } from "../kinds.ts";
+import { CHART_GROUPS, formatValue, isAlarm, kindInfo, kindName, seriesLabel, sortSeries, unitLabel } from "../kinds.ts";
 import { SensorEvent } from "../api/types/ws-event.ts";
 import PowerIcon from "../element/power-icon.tsx";
 import IrPanel from "../element/ir-panel.tsx";
@@ -91,15 +91,14 @@ function addLive(data: ChartData, e: SensorEvent, windowSeconds: number): ChartD
 }
 
 // withGaps marks outages in raw data, which has no empty steps: an empty x position is
-// inserted where readings are more than 3× the usual interval apart, so lines break there and
-// the online chart drops to offline.
-function withGaps(times: number[]): number[] {
-  if (times.length < 3) return times;
-  const intervals = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
-  const limit = 3 * Math.max(1, intervals[Math.floor(intervals.length / 2)]);
+// inserted where two readings are further apart than the device's offline timeout (the same
+// rule that marks it offline), so lines break there and the online chart drops to offline.
+// Without a known timeout nothing is split.
+function withGaps(times: number[], offlineTimeout: number): number[] {
+  if (offlineTimeout <= 0 || times.length < 2) return times;
   const result = [times[0]];
   for (let i = 1; i < times.length; i++) {
-    if (times[i] - times[i - 1] > limit) result.push(times[i - 1] + limit);
+    if (times[i] - times[i - 1] > offlineTimeout) result.push(times[i - 1] + offlineTimeout);
     result.push(times[i]);
   }
   return result;
@@ -238,7 +237,7 @@ export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: 
     </>
   );
 
-  const times = data === undefined ? undefined : data.step === 0 ? withGaps(data.times) : data.times;
+  const times = data === undefined ? undefined : data.step === 0 ? withGaps(data.times, device.effectiveOfflineTimeout) : data.times;
   const visible = device.visibleSeries();
   // Chart tabs for what the device reports (now or in the loaded range), not what its type implies.
   const groupSeries = (kinds: string[]) => visible.filter(s =>
@@ -357,7 +356,7 @@ function SeriesTiles({ device }: { device: DeviceEvent }) {
         {shown.map(s => (
           <Col xs={4} key={s.id}>
             <h1 className="mb-0">
-              <strong> {formatValue(s, device.state.values[s.id])} {s.unit} </strong>
+              <strong className={isAlarm(s, device.state.values[s.id]) ? "text-danger" : undefined}> {formatValue(s, device.state.values[s.id])} {s.unit} </strong>
               {kindInfo(s.kind).tag && <small className="text-muted fs-5">{kindInfo(s.kind).tag}</small>}
             </h1>
             <div className="text-muted small mb-2">{seriesLabel(t, s, device.series)}</div>

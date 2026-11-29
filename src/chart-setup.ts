@@ -60,6 +60,12 @@ export const CHART_COLORS: Record<string, ChartColor> = {
   battery:       { border: "#65a30d", background: "rgba(101,163,13,0.15)" },
   batteryVoltage:{ border: "#4d7c0f", background: "rgba(77,124,15,0.15)" },
   chip:          { border: "#a855f7", background: "rgba(168,85,247,0.15)" },
+  heap:          { border: "#0891b2", background: "rgba(8,145,178,0.15)" },
+  berryHeap:     { border: "#d97706", background: "rgba(217,119,6,0.15)" },
+  loadAvg:       { border: "#e11d48", background: "rgba(225,29,72,0.15)" },
+  wifiSignal:    { border: "#2563eb", background: "rgba(37,99,235,0.15)" },
+  wifiLinkCount: { border: "#7c3aed", background: "rgba(124,58,237,0.15)" },
+  mqttCount:     { border: "#059669", background: "rgba(5,150,105,0.15)" },
   raw:           { border: "#78716c", background: "rgba(120,113,108,0.15)" },
   online:        { border: "#22c55e", background: "rgba(34,197,94,0.25)" },
 };

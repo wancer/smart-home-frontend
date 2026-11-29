@@ -13,6 +13,9 @@ import i18n from "./i18n";
  * the overall gas level vs. the calibration air (1.0 = baseline), unitless, never CO₂.
  * leak is a water leak sensor's state (1 = leak, 0 = dry), contact a contact sensor's (1 = closed,
  * 0 = open); both are shown as text, not a number.
+ * The device health kinds (DIAGNOSTIC_KINDS: chip temperature, and from tele/STATE free heap, Berry
+ * heap, load, Wi-Fi signal, Wi-Fi / MQTT reconnections since boot) describe the device itself, not
+ * what it measures: not tiles or sensor charts, but the device health charts (kept 24 h).
  * Unknown fields are `raw`: stored and shown as is.
  */
 export type KindInfo = {
@@ -57,6 +60,12 @@ export const KINDS: KindInfo[] = [
   k("dc_bus_voltage", CHART_COLORS.dcBusVoltage, { tag: "DC" }),
   k("dc_shunt_voltage", CHART_COLORS.dcShuntVoltage, { tag: "DC" }),
   k("chip_temperature", CHART_COLORS.chip),
+  k("heap", CHART_COLORS.heap, { axisMin: 0 }),
+  k("berry_heap", CHART_COLORS.berryHeap, { axisMin: 0 }),
+  k("load_avg", CHART_COLORS.loadAvg, { axisMin: 0 }),
+  k("wifi_signal", CHART_COLORS.wifiSignal),
+  k("wifi_link_count", CHART_COLORS.wifiLinkCount, { axisMin: 0 }),
+  k("mqtt_count", CHART_COLORS.mqttCount, { axisMin: 0 }),
   k("raw", CHART_COLORS.raw),
 ];
 
@@ -84,9 +93,16 @@ export function sortSeries(series: Series[]): Series[] {
     || a.field.localeCompare(b.field));
 }
 
-/** Kinds shown as tiles / dashboard values by default (not raw fields or the chip temperature). */
+/** Device health kinds (mirrors the backend `model.IsDiagnostic`). */
+export const DIAGNOSTIC_KINDS = ["chip_temperature", "heap", "berry_heap", "load_avg", "wifi_signal", "wifi_link_count", "mqtt_count"];
+
+export function isDiagnosticKind(kind: string): boolean {
+  return DIAGNOSTIC_KINDS.includes(kind);
+}
+
+/** Kinds shown as tiles / dashboard values by default (not raw fields or device health). */
 export function isMainKind(kind: string): boolean {
-  return kind !== "raw" && kind !== "chip_temperature";
+  return kind !== "raw" && !isDiagnosticKind(kind);
 }
 
 /** The kind's name ("Temperature", "DC power", …). */
@@ -165,4 +181,13 @@ export const CHART_GROUPS: ChartGroup[] = [
   { id: "leak",     labelKey: "devicePage.chart_leak",     kinds: ["leak"] },
   { id: "contact",  labelKey: "devicePage.chart_contact",  kinds: ["contact"] },
   { id: "battery",  labelKey: "devicePage.chart_battery",  kinds: ["battery", "battery_voltage"] },
+];
+
+/** The device health charts (device page, health panel); same rules as CHART_GROUPS. */
+export const HEALTH_CHART_GROUPS: ChartGroup[] = [
+  { id: "memory",     labelKey: "devicePage.chart_memory",     kinds: ["heap", "berry_heap"] },
+  { id: "wifi",       labelKey: "devicePage.chart_wifi",       kinds: ["wifi_signal"] },
+  { id: "reconnects", labelKey: "devicePage.chart_reconnects", kinds: ["wifi_link_count", "mqtt_count"] },
+  { id: "load",       labelKey: "devicePage.chart_load",       kinds: ["load_avg"] },
+  { id: "chip",       labelKey: "devicePage.chart_chip",       kinds: ["chip_temperature"] },
 ];

@@ -1,14 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Row, Col, Button, ButtonGroup, Dropdown, Form, Modal, Accordion } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
-import HttpApi from "../api/http";
+import HttpApi, { DeviceDiagnostics } from "../api/http";
 import DeviceEvent from "../api/types/device";
 import Timer from "../api/types/timer";
 import Rule from "../api/types/rule";
 import timezones from '../page/timezones';
 import NotificationRules from "./notification-rules";
 import MqCalibration from "./mq-calibration";
-import { formatElapsed } from "../format";
+import { formatElapsed, parseTasmotaDuration } from "../format";
 import RelaySwitches from "./relay-switches";
 import IdentifyButton from "./identify-button";
 
@@ -17,9 +17,9 @@ type Props = {
   device: DeviceEvent;
   /** All devices: CO₂ sensors are offered as references for the MQ gas sensor calibration. */
   devices?: DeviceEvent[];
-  /** Chip temperature chart toggle (shown only for devices reporting the ESP32 temperature). */
-  chipChartOpen?: boolean;
-  onToggleChipChart?: () => void;
+  /** Device health charts toggle (shown only for devices with health series: chip temperature, heap, Wi-Fi, …). */
+  healthChartOpen?: boolean;
+  onToggleHealthChart?: () => void;
 };
 
 type Section = "power" | "timing" | "led" | "calibration" | "hardware" | "timers" | "rules" | "notifications" | null;
@@ -56,7 +56,7 @@ function useSectionLoad(openSection: Section, section: Exclude<Section, null>, l
   return loading;
 }
 
-export default function DeviceConfigPanel({ api, device, devices = [], chipChartOpen = false, onToggleChipChart }: Props) {
+export default function DeviceConfigPanel({ api, device, devices = [], healthChartOpen = false, onToggleHealthChart }: Props) {
   const { t } = useTranslation();
   const [inProgress, setInProgress] = useState(false);
   const [openSection, setOpenSection] = useState<Section>(null);
@@ -77,6 +77,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
   const templateKnown = device.profile.template != null;
   const [statusLed, setStatusLed] = useState(templateKnown ? device.profile.features.statusLed : true);
   const [light, setLight] = useState<"rgb" | "dimmer" | null>(device.profile.features.light);
+  const [lightIndicator, setLightIndicator] = useState(device.profile.features.lightIndicator);
   const [lightPower, setLightPower] = useState(false);
   const [dimmer, setDimmer] = useState(100);
   const [color, setColor] = useState("#ffffff");
@@ -95,6 +96,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
   const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [chipTemperature, setChipTemperature] = useState<number | null>(null);
   const [loadAvg, setLoadAvg] = useState<number | null>(null);
+  const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
   // uptime as reported, and when it was received, so it can keep counting
   const [uptimeBase, setUptimeBase] = useState<{ sec: number; at: number } | null>(null);
   const [uptime, setUptime] = useState<number | null>(null);
@@ -144,6 +146,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
       if (data.ledPwmOff != null) setLedPwmOff(data.ledPwmOff);
       setStatusLed(data.statusLed ?? true);
       setLight(data.light ?? null);
+      setLightIndicator(data.indicator ?? false);
       if (data.lightPower != null) setLightPower(data.lightPower);
       if (data.dimmer != null) setDimmer(data.dimmer);
       if (data.color != null) setColor(data.color);
@@ -154,6 +157,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
       setHardwareChip(data.hardware);
       setChipTemperature(data.chipTemperature ?? null);
       setLoadAvg(data.loadAvg ?? null);
+      setDiagnostics(data);
       setFirmwareVersion(data.firmware.version ?? "");
       setFirmwareBuiltAt(data.firmware.buildAt ?? "");
       setFirmwareCore(data.firmware.core ?? null);
@@ -310,7 +314,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
   ];
   // live value from WebSocket telemetry, falling back to the snapshot fetched when the popup opened
   const chipTemp = device.kindValue("chip_temperature") ?? chipTemperature;
-  const showChipChart = device.profile.features.chipTemp && onToggleChipChart != null;
+  const showHealthChart = device.healthSeries().length > 0 && onToggleHealthChart != null;
   const wideSection = openSection === "timers" || openSection === "rules" || openSection === "notifications";
 
   return (
@@ -321,14 +325,14 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
             <i className={"fa " + item.icon}></i>
           </Button>
         ))}
-        {showChipChart && (
+        {showHealthChart && (
           <Button
-            variant={chipChartOpen ? "secondary" : "outline-secondary"}
-            active={chipChartOpen}
-            title={t('devicePage.chipTemperatureChart')}
-            onClick={onToggleChipChart}
+            variant={healthChartOpen ? "secondary" : "outline-secondary"}
+            active={healthChartOpen}
+            title={t('devicePage.healthChart')}
+            onClick={onToggleHealthChart}
           >
-            <i className="fa fa-chart-line"></i>
+            <i className="fa fa-heart-pulse"></i>
           </Button>
         )}
       </ButtonGroup>
@@ -343,9 +347,9 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
               <i className={"fa fa-fw me-2 " + item.icon}></i>{sectionTitles[item.section]}
             </Dropdown.Item>
           ))}
-          {showChipChart && (
-            <Dropdown.Item active={chipChartOpen} onClick={onToggleChipChart}>
-              <i className="fa fa-fw me-2 fa-chart-line"></i>{t('devicePage.chipTemperatureChart')}
+          {showHealthChart && (
+            <Dropdown.Item active={healthChartOpen} onClick={onToggleHealthChart}>
+              <i className="fa fa-fw me-2 fa-heart-pulse"></i>{t('devicePage.healthChart')}
             </Dropdown.Item>
           )}
         </Dropdown.Menu>
@@ -426,7 +430,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
               <>
               {light && (
                 <>
-                  <h6 className="text-muted">{t(light === "rgb" ? 'configPanel.lightRgb' : 'configPanel.lightDimmer')}</h6>
+                  <h6 className="text-muted">{t(lightIndicator ? 'configPanel.boardLed' : light === "rgb" ? 'configPanel.lightRgb' : 'configPanel.lightDimmer')}</h6>
                   <Form.Group as={Row} className="mb-3 align-items-center" controlId="cfgLightPower">
                     <Form.Label column sm="3">{t('configPanel.lightPower')}</Form.Label>
                     <Col sm="7">
@@ -772,6 +776,7 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
                     </Col>
                   </Form.Group>
                 )}
+                {diagnostics && <DiagnosticsRows d={diagnostics} />}
                 {(tasmota || firmwareVersion) && (
                 <Form.Group as={Row} className="mb-3" controlId="cfgFwVersion">
                   <Form.Label column sm="3">{t('configPanel.version')}</Form.Label>
@@ -833,6 +838,96 @@ export default function DeviceConfigPanel({ api, device, devices = [], chipChart
           )}
         </Modal.Body>
       </Modal>
+    </>
+  );
+}
+
+// Below these the device is likely to misbehave (ESP8266 Tasmota gets unstable under ~20 kB of
+// free heap; Wi-Fi under -80 dBm drops out).
+const LOW_HEAP_KB = 20;
+const WEAK_SIGNAL_DBM = -75;
+const BAD_SIGNAL_DBM = -85;
+
+function DiagnosticRow({ id, label, icon, children }: { id: string; label: string; icon: string; children: ReactNode }) {
+  return (
+    <Form.Group as={Row} className="mb-3" controlId={id}>
+      <Form.Label column sm="3">{label}</Form.Label>
+      <Col sm="9" className="d-flex align-items-center flex-wrap">
+        <i className={"fa me-2 text-secondary " + icon}></i>{children}
+      </Col>
+    </Form.Group>
+  );
+}
+
+/** Hardware popup rows: restart reason, heap, Wi-Fi, reconnections and memory sizes (whatever the device reports). */
+function DiagnosticsRows({ d }: { d: DeviceDiagnostics }) {
+  const { t } = useTranslation();
+  const kb = (v: number) => `${Math.round(v)} kB`;
+  const w = d.wifi;
+  const m = d.memory;
+  const signalClass = w?.signal == null ? undefined
+    : w.signal < BAD_SIGNAL_DBM ? "text-danger" : w.signal < WEAK_SIGNAL_DBM ? "text-warning" : undefined;
+  const downtime = w?.downtime ? parseTasmotaDuration(w.downtime) : null;
+  const network = w ? [w.ssid, w.channel != null ? t('configPanel.wifiChannel', { n: w.channel }) : null, w.mode].filter(Boolean).join(" · ") : "";
+
+  return (
+    <>
+      {d.restartReason && (
+        <DiagnosticRow id="cfgRestartReason" label={t('configPanel.restartReason')} icon="fa-rotate-right">{d.restartReason}</DiagnosticRow>
+      )}
+      {d.heap != null && (
+        <DiagnosticRow id="cfgHeap" label={t('configPanel.heap')} icon="fa-memory">
+          <span className={d.heap < LOW_HEAP_KB ? "text-danger" : undefined}>{kb(d.heap)}</span>
+          {m?.stackLowMark != null && <span className="text-muted ms-2">({t('configPanel.stackLowMark')} {kb(m.stackLowMark)})</span>}
+          {d.berryHeap != null && <span className="text-muted ms-2">(Berry {kb(d.berryHeap)})</span>}
+        </DiagnosticRow>
+      )}
+      {m?.psrMax != null && m.psrMax > 0 && (
+        <DiagnosticRow id="cfgPsram" label="PSRAM" icon="fa-memory">
+          {t('configPanel.freeOf', { free: kb(m.psrFree ?? 0), total: kb(m.psrMax) })}
+        </DiagnosticRow>
+      )}
+      {w && network && (
+        <DiagnosticRow id="cfgWifi" label={t('configPanel.wifi')} icon="fa-wifi">
+          {network}
+          {w.bssid && <span className="text-muted ms-2 small">{w.bssid}</span>}
+        </DiagnosticRow>
+      )}
+      {w?.signal != null && (
+        <DiagnosticRow id="cfgWifiSignal" label={t('configPanel.wifiSignal')} icon="fa-signal">
+          <span className={signalClass}>{w.signal} dBm</span>
+          {w.rssi != null && <span className="text-muted ms-2">({w.rssi} %)</span>}
+        </DiagnosticRow>
+      )}
+      {(w?.linkCount != null || d.mqttCount != null) && (
+        <DiagnosticRow id="cfgReconnects" label={t('configPanel.reconnects')} icon="fa-plug-circle-exclamation">
+          {[
+            w?.linkCount != null ? `Wi-Fi ${w.linkCount}` : null,
+            d.mqttCount != null ? `MQTT ${d.mqttCount}` : null,
+          ].filter(Boolean).join(", ")}
+          {downtime != null && downtime > 0 && <span className="text-muted ms-2">({t('configPanel.wifiDowntime')} {formatElapsed(downtime)})</span>}
+        </DiagnosticRow>
+      )}
+      {m?.programSize != null && (
+        <DiagnosticRow id="cfgProgram" label={t('configPanel.program')} icon="fa-file-code">
+          {kb(m.programSize)}
+          {m.free != null && (
+            <span className={"ms-2 " + (m.programSize > m.free ? "text-warning" : "text-muted")}
+                  title={m.programSize > m.free ? t('configPanel.otaNoRoom') : undefined}>
+              ({t('configPanel.programFree', { free: kb(m.free) })})
+            </span>
+          )}
+        </DiagnosticRow>
+      )}
+      {m?.flashSize != null && (
+        <DiagnosticRow id="cfgFlash" label={t('configPanel.flash')} icon="fa-hard-drive">
+          {kb(m.flashSize)}
+          {m.flashFrequency != null && <span className="text-muted ms-2">{m.flashFrequency} MHz</span>}
+          {m.programFlashSize != null && m.programFlashSize !== m.flashSize && (
+            <span className="text-warning ms-2">({t('configPanel.flashBuiltFor', { size: kb(m.programFlashSize) })})</span>
+          )}
+        </DiagnosticRow>
+      )}
     </>
   );
 }

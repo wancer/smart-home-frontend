@@ -31,7 +31,6 @@
     "earlier": "Earlier",
     "later": "Later",
     "chipTemperature": "Chip temperature",
-    "chipTemperatureChart": "Chip temperature, last 24h",
     "chart_power": "Power",
     "chart_co2": "CO₂",
     "chart_th": "T&H",
@@ -50,7 +49,14 @@
     "chartThis": "Chart",
     "chart_leak": "Leak",
     "chart_battery": "Battery",
-    "chart_contact": "Contact"
+    "chart_contact": "Contact",
+    "healthChart": "Device health",
+    "chart_memory": "Memory",
+    "chart_wifi": "Wi-Fi signal",
+    "chart_reconnects": "Reconnects",
+    "chart_load": "Load",
+    "chart_chip": "Chip temperature",
+    "reconnectsHint": "Counted since boot: a step up is a reconnect, a drop to 0 is a reboot."
   },
   "devicesAdmin": {
     "title": "Devices",
@@ -186,6 +192,7 @@
     "statusLed": "Status LED",
     "noLed": "This device has no configurable LED.",
     "lightRgb": "RGB light",
+    "boardLed": "Board LED",
     "lightDimmer": "Dimmable light",
     "lightPower": "Light on/off",
     "lightDimmer_value": "Brightness {{value}}%",
@@ -259,7 +266,21 @@
     "identifyResult_Error": "Invalid value",
     "identifyResult_Busy": "Another command is still pending",
     "identifyResult_Unknown": "The bridge doesn't know this command",
-    "identifyResult_Timeout": "No answer from the bridge"
+    "identifyResult_Timeout": "No answer from the bridge",
+    "restartReason": "Last restart",
+    "heap": "Free heap",
+    "stackLowMark": "min stack",
+    "freeOf": "{{free}} free of {{total}}",
+    "wifi": "Wi-Fi",
+    "wifiChannel": "ch {{n}}",
+    "wifiSignal": "Signal",
+    "reconnects": "Reconnects",
+    "wifiDowntime": "Wi-Fi down",
+    "program": "Firmware size",
+    "programFree": "{{free}} free",
+    "otaNoRoom": "Not enough free space for a direct OTA update: upgrade via the minimal firmware",
+    "flash": "Flash",
+    "flashBuiltFor": "firmware built for {{size}}"
   },
   "ir": {
     "title": "Signals",
@@ -477,6 +498,12 @@
     "contact": "Contact",
     "contact_closed": "Closed",
     "contact_open": "Open",
-    "raw": "Raw value"
+    "raw": "Raw value",
+    "heap": "Free heap",
+    "berry_heap": "Berry heap",
+    "load_avg": "Load",
+    "wifi_signal": "Wi-Fi signal",
+    "wifi_link_count": "Wi-Fi reconnects",
+    "mqtt_count": "MQTT reconnects"
   }
 }

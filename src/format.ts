@@ -23,3 +23,10 @@ export function formatElapsed(totalSec: number): string {
   if (h > 0) return `${h}h ${pad(m)}m ${pad(s)}s`;
   return `${m}m ${pad(s)}s`;
 }
+
+/** Seconds of a Tasmota duration "1T02:03:04" (days T hh:mm:ss); null if it isn't one. */
+export function parseTasmotaDuration(text: string): number | null {
+  const m = /^(\d+)T(\d+):(\d+):(\d+)$/.exec(text.trim());
+  if (!m) return null;
+  return ((+m[1] * 24 + +m[2]) * 60 + +m[3]) * 60 + +m[4];
+}

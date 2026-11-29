@@ -223,6 +223,8 @@ export default class HttpApi {
         statusLed: boolean;
         /** "rgb" (WS2812 or 3+ PWM channels), "dimmer" (1-2 PWM channels) or null */
         light: "rgb" | "dimmer" | null;
+        /** the light is the board's single-pixel WS2812 LED, not a strip */
+        indicator: boolean;
         lightPower: boolean | null;
         /** 0..100 */
         dimmer: number | null;
@@ -241,7 +243,7 @@ export default class HttpApi {
         return this.get(`/api/devices/${deviceId}/timing`);
     }
 
-    public getHardware(deviceId: number): Promise<{
+    public getHardware(deviceId: number): Promise<DeviceDiagnostics & {
         hardware: string | null;
         chipTemperature: number | null;
         loadAvg: number | null;
@@ -365,3 +367,46 @@ export default class HttpApi {
         return this.send('DELETE', `/api/devices/${deviceId}/notifications/${ruleId}`);
     }
 }
+
+/** What GET /hardware reports about the device's health (tele/STATE, STATUS1, STATUS4); null = not reported. */
+export type DeviceDiagnostics = {
+    /** Why the device last booted, e.g. "Software Watchdog", "Exception", "Power On". */
+    restartReason: string | null;
+    /** Free heap, kB. */
+    heap: number | null;
+    /** MQTT (re)connections since boot. */
+    mqttCount: number | null;
+    /** kB used by Berry (ESP32). */
+    berryHeap: number | null;
+    wifi: {
+        ap: number | null;
+        ssid: string | null;
+        bssid: string | null;
+        channel: number | null;
+        mode: string | null;
+        /** Signal quality, %. */
+        rssi: number | null;
+        /** dBm. */
+        signal: number | null;
+        /** Wi-Fi (re)connections since boot. */
+        linkCount: number | null;
+        /** Total time without Wi-Fi since boot, Tasmota "1T02:03:04". */
+        downtime: string | null;
+    } | null;
+    /** STATUS4 (Tasmota only), kB. */
+    memory: {
+        programSize: number | null;
+        /** Free program space: room for an OTA image. */
+        free: number | null;
+        heap: number | null;
+        /** ESP32: the lowest free stack since boot. */
+        stackLowMark: number | null;
+        psrMax: number | null;
+        psrFree: number | null;
+        programFlashSize: number | null;
+        flashSize: number | null;
+        flashChipId: string | null;
+        /** MHz. */
+        flashFrequency: number | null;
+    } | null;
+};

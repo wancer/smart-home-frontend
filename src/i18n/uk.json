@@ -31,7 +31,6 @@
     "earlier": "Раніше",
     "later": "Пізніше",
     "chipTemperature": "Температура чипа",
-    "chipTemperatureChart": "Температура чипа за останні 24 год",
     "chart_power": "Потужність",
     "chart_co2": "CO₂",
     "chart_th": "Т і В",
@@ -50,7 +49,14 @@
     "chartThis": "Графік",
     "chart_leak": "Протікання",
     "chart_battery": "Батарея",
-    "chart_contact": "Контакт"
+    "chart_contact": "Контакт",
+    "healthChart": "Стан пристрою",
+    "chart_memory": "Памʼять",
+    "chart_wifi": "Сигнал Wi-Fi",
+    "chart_reconnects": "Перепідключення",
+    "chart_load": "Навантаження",
+    "chart_chip": "Температура чипа",
+    "reconnectsHint": "Рахуються від завантаження: крок угору — перепідключення, падіння до 0 — перезавантаження."
   },
   "devicesAdmin": {
     "title": "Пристрої",
@@ -186,6 +192,7 @@
     "statusLed": "Індикатор стану",
     "noLed": "Цей пристрій не має налаштовуваного LED.",
     "lightRgb": "RGB-підсвітка",
+    "boardLed": "Світлодіод на платі",
     "lightDimmer": "Підсвітка з регулюванням яскравості",
     "lightPower": "Підсвітка вкл/викл",
     "lightDimmer_value": "Яскравість {{value}}%",
@@ -259,7 +266,21 @@
     "identifyResult_Error": "Неправильне значення",
     "identifyResult_Busy": "Інша команда ще виконується",
     "identifyResult_Unknown": "Міст не знає цієї команди",
-    "identifyResult_Timeout": "Немає відповіді від моста"
+    "identifyResult_Timeout": "Немає відповіді від моста",
+    "restartReason": "Останній перезапуск",
+    "heap": "Вільна памʼять",
+    "stackLowMark": "мін. стек",
+    "freeOf": "{{free}} вільно з {{total}}",
+    "wifi": "Wi-Fi",
+    "wifiChannel": "канал {{n}}",
+    "wifiSignal": "Сигнал",
+    "reconnects": "Перепідключення",
+    "wifiDowntime": "без Wi-Fi",
+    "program": "Розмір прошивки",
+    "programFree": "{{free}} вільно",
+    "otaNoRoom": "Замало місця для прямого OTA-оновлення: оновлюйте через мінімальну прошивку",
+    "flash": "Flash",
+    "flashBuiltFor": "прошивка зібрана для {{size}}"
   },
   "ir": {
     "title": "Сигнали",
@@ -477,6 +498,12 @@
     "contact": "Контакт",
     "contact_closed": "Зачинено",
     "contact_open": "Відчинено",
-    "raw": "Сире значення"
+    "raw": "Сире значення",
+    "heap": "Вільна памʼять",
+    "berry_heap": "Памʼять Berry",
+    "load_avg": "Навантаження",
+    "wifi_signal": "Сигнал Wi-Fi",
+    "wifi_link_count": "Перепідключення Wi-Fi",
+    "mqtt_count": "Перепідключення MQTT"
   }
 }

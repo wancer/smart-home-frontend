@@ -9,11 +9,10 @@ import DeviceEvent from "../api/types/device.ts";
 import { CHART_COLORS, ChartColor, indexTooltip, lineChartBase, timeAxis } from "../chart-setup.ts";
 import HttpApi from "../api/http.ts";
 import { Series, SeriesChart, SeriesPoint } from "../api/types/series.ts";
-import { CHART_GROUPS, formatValue, isAlarm, kindInfo, kindName, seriesLabel, sortSeries, unitLabel } from "../kinds.ts";
+import { CHART_GROUPS, HEALTH_CHART_GROUPS, formatValue, isAlarm, kindInfo, kindName, seriesLabel, sortSeries, unitLabel } from "../kinds.ts";
 import { SensorEvent } from "../api/types/ws-event.ts";
 import PowerIcon from "../element/power-icon.tsx";
 import IrPanel from "../element/ir-panel.tsx";
-import ChipTemperature from "../element/chip-temperature.tsx";
 import { formatDuration } from "../format.ts";
 import { ChartPeriod, chartLabels, chartPeriods, defaultPeriodIndex, pageEnd, pageLabel } from "../chart-periods.ts";
 
@@ -164,7 +163,7 @@ export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: 
   const [data, setData] = useState<ChartData | undefined>(undefined);
   const [chartGroupId, setChartGroupId] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<ChartMode>("sensor");
-  const [chipChartOpen, setChipChartOpen] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const loadId = useRef(0);
 
@@ -184,7 +183,7 @@ export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: 
     setOffset(0);
     setChartGroupId(null);
     setChartMode("sensor");
-    setChipChartOpen(false);
+    setHealthOpen(false);
     setSettingsOpen(false);
 
     if (device.hasSeriesData()) {
@@ -256,8 +255,8 @@ export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: 
             api={api}
             device={device}
             devices={devices}
-            chipChartOpen={chipChartOpen}
-            onToggleChipChart={() => setChipChartOpen(o => !o)}
+            healthChartOpen={healthOpen}
+            onToggleHealthChart={() => setHealthOpen(o => !o)}
           />
           {device.series.length > 0 && (
             <Button variant="outline-secondary" size="sm" className="ms-auto" title={t("devicePage.seriesSettings")} onClick={() => setSettingsOpen(true)}>
@@ -269,7 +268,7 @@ export function DevicePage({ api, devices, latestSensorEvent, onDeviceChange }: 
 
       {settingsOpen && <SeriesSettingsModal api={api} device={device} onClose={() => setSettingsOpen(false)} onSaved={onDeviceChange} />}
 
-      { device.profile.features.chipTemp && chipChartOpen && <ChipTemperature key={"chip-" + device.id} api={api} device={device} latestSensorEvent={latestSensorEvent} /> }
+      { healthOpen && device.healthSeries().length > 0 && <DeviceHealthPanel key={"health-" + device.id} api={api} device={device} latestSensorEvent={latestSensorEvent} /> }
 
       { device.isIrRemote() && <IrPanel key={"ir-" + device.id} api={api} device={device} devices={devices} /> }
 
@@ -345,7 +344,7 @@ function RawSeriesPanel({ device, series, data, times, window }: { device: Devic
   );
 }
 
-// SeriesTiles shows the live value of every visible main series (not raw / chip temperature).
+// SeriesTiles shows the live value of every visible main series (not raw / device health).
 function SeriesTiles({ device }: { device: DeviceEvent }) {
   const { t } = useTranslation();
   const shown = device.mainSeries().filter(s => device.state.values[s.id] != null);
@@ -445,6 +444,67 @@ function SeriesSettingsModal({ api, device, onClose, onSaved }: { api: HttpApi; 
         <Button variant="primary" onClick={save} disabled={saving}>{saving ? t("dashboard.saving") : t("dashboard.save")}</Button>
       </Modal.Footer>
     </Modal>
+  );
+}
+
+// The device health chart: the health series (chip temperature included) are kept 24 h.
+const HEALTH_PERIOD = { window: 24 * 3600, step: 300 };
+
+/**
+ * DeviceHealthPanel charts what the device reports about itself — free heap (a leak shows as a
+ * falling line), Wi-Fi signal, Wi-Fi / MQTT reconnections since boot (a step up = a reconnect,
+ * a drop to 0 = a reboot), load, chip temperature — for the last 24 h. Mounted while the
+ * health toggle in the config button line is on (mount with key={device.id}). The current
+ * values, restart reason and memory sizes are in the hardware popup.
+ */
+function DeviceHealthPanel({ api, device, latestSensorEvent }: { api: HttpApi; device: DeviceEvent; latestSensorEvent: SensorEvent | null }) {
+  const { t } = useTranslation();
+  const series = device.healthSeries().filter(s => !s.hidden);
+  const period = HEALTH_PERIOD;
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const ids = series.map(s => s.id).join(",");
+  // the chart of the current series; another key = still loading
+  const requestKey = ids;
+  const [loaded, setLoaded] = useState<{ key: string; data: ChartData } | null>(null);
+  const data = loaded?.key === requestKey ? loaded.data : undefined;
+
+  useEffect(() => {
+    if (ids === "") return;
+    let current = true;
+    api.seriesChart(device.id, `${period.window}s`, `${period.step}s`, undefined, ids.split(",").map(Number)).then(chart => {
+      if (current) setLoaded({ key: requestKey, data: toChartData(chart) });
+    });
+    return () => { current = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
+
+  useEffect(() => {
+    if (!latestSensorEvent || latestSensorEvent.deviceId !== device.id) return;
+    const e = latestSensorEvent;
+    setLoaded(prev => prev ? { ...prev, data: addLive(prev.data, e, period.window) } : prev);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestSensorEvent]);
+
+  const groupSeries = (kinds: string[]) => series.filter(s =>
+    kinds.includes(s.kind) && (device.state.values[s.id] != null || hasData(data, s.id)));
+  const groups = HEALTH_CHART_GROUPS.filter(g => groupSeries(g.kinds).length > 0);
+  const group = groups.find(g => g.id === groupId) ?? groups[0];
+
+  return (
+    <div className="row mb-3">
+      <h5 className="text-secondary">
+        <i className="fa fa-heart-pulse me-2"></i>{t("devicePage.healthChart")}
+      </h5>
+      <div className="d-flex flex-wrap column-gap-2 align-items-center">
+        {groups.length > 1 && group && (
+          <ButtonSelector options={groups.map(g => g.id)} labels={groups.map(g => t(g.labelKey))} current={group.id} onChange={setGroupId} />
+        )}
+      </div>
+      {group?.id === "reconnects" && <div className="text-muted small mb-2">{t("devicePage.reconnectsHint")}</div>}
+      {data === undefined
+        ? <ChartSpinner />
+        : <ChartSeries data={data} times={data.times} window={period.window} series={group ? groupSeries(group.kinds) : []} all={device.series} />}
+    </div>
   );
 }
 

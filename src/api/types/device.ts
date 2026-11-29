@@ -1,5 +1,5 @@
 import { Series, SeriesValues, parseSeries } from "./series";
-import { isMainKind, sortSeries } from "../../kinds";
+import { isDiagnosticKind, isMainKind, sortSeries } from "../../kinds";
 
 class DeviceState {
     public on: boolean|null;
@@ -53,6 +53,8 @@ export type DeviceFeatures = {
     relays: number;
     statusLed: boolean;
     light: "rgb" | "dimmer" | null;
+    /** The light is the board's single-pixel WS2812 LED, not a strip: no dashboard toggle, LED menu only. */
+    lightIndicator: boolean;
     ir: boolean;
     /** Energy meter: calibration. */
     energy: boolean;
@@ -87,7 +89,7 @@ const emptyProfile: DeviceProfile = {
     firmwareSdk: null,
     sensors: [],
     profiledAt: null,
-    features: { relays: 0, statusLed: false, light: null, ir: false, energy: false, chipTemp: false, mq: false, analog: false },
+    features: { relays: 0, statusLed: false, light: null, lightIndicator: false, ir: false, energy: false, chipTemp: false, mq: false, analog: false },
 };
 
 export type Platform = 'tasmota' | 'esphome' | 'matter';
@@ -225,9 +227,14 @@ export default class DeviceEvent {
         return this.isEnergySensor() || this.isCo2Sensor() || this.isThSensor() || this.isMultiSensor() || this.isLeakSensor() || this.isContactSensor();
     }
 
-    /** Has sensor data to show: a sensor type, or (any device but an IR remote) a series besides the chip temperature. */
+    /** Has sensor data to show: a sensor type, or (any device but an IR remote) a series besides the device health ones. */
     public hasSeriesData(): boolean {
-        return this.hasSensorData() || (!this.isIrRemote() && this.series.some(s => s.kind !== "chip_temperature"));
+        return this.hasSensorData() || (!this.isIrRemote() && this.series.some(s => !isDiagnosticKind(s.kind)));
+    }
+
+    /** Device health series (chip temperature, heap, Wi-Fi, …), for the health charts. */
+    public healthSeries(): Series[] {
+        return this.series.filter(s => isDiagnosticKind(s.kind) && !s.liveOnly);
     }
 
     /** Main series (not raw / chip temperature) that are visible. */
